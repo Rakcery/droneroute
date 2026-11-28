@@ -1,6 +1,6 @@
 # E-5 · Hafızalı harita (tasarım)
 
-Yazan: Enes · Durum: taslak, ekip okuması bekliyor · Dosya: `drone_worldmap.py` (ROS'suz, saf Python)
+Yazan: Enes · Durum: ekipçe okundu, kararlar alındı · Dosya: `drone_worldmap.py` (ROS'suz, saf Python)
 
 ## 1. Sorun
 
@@ -45,7 +45,7 @@ S-1'e isteğe bağlı iki alan: `gorunen` (28×40 bool, kamera o karede bu hücr
 `hareketli` (28×40 bool). Yağmur'un algısı bunları zaten hesaplıyor olabilir — **kontrol et**.
 Öneri ayrı PR olarak Lider'e gider; kabul edilene kadar prototip sahte veriyle çalışır.
 
-## 7. Açık sorular
+## 7. Ekip kararları
 
-- `IZ_OMRU = 50` kare mi, saniye mi olmalı? (20 Hz'de 50 kare = 2,5 s)
-- Hafıza 3D katmanlara ayrı mı tutulmalı, yoksa `boy` yeterli mi? (Öneri: `boy` yeterli.)
+- **İz ömrü saniye cinsinden:** `IZ_OMRU = 2.5` s. Kod şimdilik `KARE_HIZI = 20` Hz ile kareye çeviriyor (50 kare). Kare hızı değişirse süre de değişmesin diye ileride her karenin gerçek zamanı (`header.stamp`) kullanılacak (sözleşme önerisinde).
+- **3D için ayrı katman yok:** hücre başına `boy` yeterli; 3D planlayıcı katmanı boydan kendisi çıkarıyor.

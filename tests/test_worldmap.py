@@ -8,7 +8,8 @@ import numpy as np                            # tablolar
 import drone_dstar_lite as M                  # A* (D* = A* kontrolü için)
 import drone_vision as V                      # GridPlanner
 from drone_dstar_lite import COLS, ROWS       # ızgara boyu
-from drone_worldmap import IZ_OMRU, WorldMap  # test edilen sınıf
+from drone_worldmap import IZ_OMRU, KARE_HIZI, WorldMap   # test edilen sınıf, iz ömrü (s), kare hızı (Hz)
+IZ_KARE = round(IZ_OMRU * KARE_HIZI)          # iz ömrü kare cinsinden (2,5 s x 20 Hz = 50)
 from sahte_veri import sahte_algi, sonuc_yaz  # sahte algı (bina + kamyon), S-6 yazıcı
 
 GORUS = 6                                     # kamera drone'un sağına ve soluna kaç sütun görür (hücre)
@@ -56,9 +57,9 @@ for k in range(20, 120):                      # kamera solda (sütun 0-19): kamy
     wm.update(raw, boy, pencere(0, 19), hareketli_tablo(k))
     if silindi is None and not wm.dolu[:, 30:32].any():   # iz tamamen gitti mi
         silindi = wm.kare - cikis             # kaç kare sürdü
-    if wm.kare - cikis < IZ_OMRU:             # 50 kare dolmadan
+    if wm.kare - cikis < IZ_KARE:             # 50 kare dolmadan
         assert wm.dolu[:, 30:32][iz].all(), "iz erken silindi"   # iz durmalı (kamyon hâlâ orada olabilir)
-assert silindi == IZ_OMRU, silindi            # tam 50 karede silindi
+assert silindi == IZ_KARE, silindi            # tam 50 karede silindi
 assert wm.harita()[2][:, 30:32][iz].all()     # silinen iz "bilinmiyor" oldu (güvenli taraf)
 assert wm.dolu[5:12, 10:16].all()             # bu arada bina (solda, görünür) duruyor
 print(f"kamyon: izi {silindi} karede silindi, hucreler 'bilinmiyor'")
