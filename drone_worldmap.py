@@ -3,7 +3,8 @@ import numpy as np                            # sayı tabloları
 
 from drone_dstar_lite import COLS, ROWS       # ızgara boyu: 40 sütun, 28 satır
 
-IZ_OMRU = 50                                  # görünmeyen hareketli engelin izi kaç kare sonra silinir (kare)
+IZ_OMRU = 2.5                                 # görünmeyen hareketli engelin izi kaç saniye sonra silinir (s) — ekip kararı
+KARE_HIZI = 20                                # saniyede kaç kare gelir (Hz); 2,5 s x 20 Hz = 50 kare
 
 
 class WorldMap:
@@ -27,7 +28,7 @@ class WorldMap:
         self.hareketli[g] = (raw & hareketli)[g]        # sadece dolu hücre hareketli olabilir
         self.son[g] = self.kare                         # en son şimdi görüldü
         # kural 2: görülmeyen duran engel -> hiçbir şey yapma, tablo hatırlıyor
-        eski = ~g & self.hareketli & (self.kare - self.son >= IZ_OMRU)   # kural 3: görünmeyen, hareketli, 50 karedir
+        eski = ~g & self.hareketli & ((self.kare - self.son) / KARE_HIZI >= IZ_OMRU)   # kural 3: görünmeyen, hareketli, 2,5 s'dir
         self.dolu[eski] = False                         # izi sil
         self.boy[eski] = 0.0                            # boyu sil
         self.hareketli[eski] = False                    # artık hareketli bir şey yok
