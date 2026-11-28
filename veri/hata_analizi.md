@@ -9,10 +9,12 @@ Nesne nesne analiz (IoU ≥ 0.5) **araç ve insan** için. Bina ve ağaç UAVid'
 
 | Sınıf | Gerçek nesne | Bulundu | Duyarlılık | Yanlış alarm | Kesinlik |
 |---|---|---|---|---|---|
-| araç | 247 | 135 | 0.55 | 61 | 0.69 |
-| insan | 57 | 7 | 0.12 | 7 | 0.50 |
+| araç | 247 | 135 | 0.55 | 72 | 0.65 |
+| insan | 57 | 7 | 0.12 | 8 | 0.47 |
 
-Araç duyarlılığı nesne bazında 0.55, alan bazında 0.73 (Y-2): büyük araçlar bulunuyor, küçükler kaçıyor. Kesinlik gerçekte bundan biraz yüksek (bkz. §4: "yanlış alarm"ların bir kısmı UAVid'in etiketlemediği gerçek araç).
+Araç duyarlılığı nesne bazında 0.55, alan bazında 0.73 (Y-2): büyük araçlar bulunuyor, küçükler kaçıyor. Kesinlik gerçekte bundan yüksek (bkz. §4: "yanlış alarm"ların bir kısmı etiketlenmemiş gerçek araç, bir kısmı da kutusu biraz kaymış ama aslında bulunmuş araç/insan). Eşleme eşiği IoU 0.3'e indirilince duyarlılık araçta 0.57, insanda 0.14; kesinlik 0.68 ve 0.53 oluyor.
+
+Not: Sayılar `sonuclar/y-3_hata.csv` ve `veri/algi_ozet.json` ile aynı koşudan (Yağmur'un bilgisayarı, CPU). Başka bir makinede tahminler çok az farklı çıkabiliyor: duyarlılık ve tüm etken tabloları aynı kalıyor, yanlış alarm sayısı ve kesinlik birkaç puan oynayabiliyor.
 
 ## 2. Asıl etken: boy
 
@@ -57,27 +59,28 @@ Araç duyarlılığı nesne bazında 0.55, alan bazında 0.73 (Y-2): büyük ara
 | 07, 08, 10 | kaçırıldı | insan | 20-29 px, açık zeminde net görünen yürüyen insan | çok küçük |
 | 09, 12 | kaçırıldı | insan | şezlongda uzanmış insanlar | alışılmadık duruş |
 | 11 | kaçırıldı | insan | 17 px, motosiklet üstünde | çok küçük + başka nesneyle iç içe |
-| 13 | kaçırıldı | insan | 167 px kutu; maskede kutunun yalnız %7'si insan, gerisi araç + bitki | etiket / çeviri tuhaflığı (modelin hatası değil) |
-| 14, 16, 17 | yanlış alarm | araç | minibüs, otomobil: **gerçek araçlar**; UAVid maskesi bunları "clutter" boyamış | etiketsiz gerçek nesne |
-| 18 | yanlış alarm | araç | arazi aracı; maskede **araç olarak etiketli**, model buldu ama kutular %50 örtüşmedi | kutu uyuşmazlığı (aslında bulundu) |
-| 15 | yanlış alarm | araç | çatı penceresi | benzer görünüm |
-| 19 | yanlış alarm | araç | bahçe şemsiyesi / tente | benzer görünüm |
-| 20 | yanlış alarm | araç | motosiklet / üç teker kümesi | UAVid'de sınıfı yok (clutter) |
-| 21, 22, 24 | yanlış alarm | insan | yerde siyah-beyaz dikdörtgen nesne (bariyer / tabela tabanı) | benzer görünüm |
-| 23 | yanlış alarm | insan | çimde çim biçme makinesi / sandalye | benzer görünüm |
-| 25 | yanlış alarm | insan | maskede **insan olarak etiketli** (ince, 18x40 px); model buldu, kutu kaydı | kutu uyuşmazlığı (aslında bulundu) |
-| 26, 27 | yanlış alarm | insan | çöp kutuları (yukarıdan insan gibi) | benzer görünüm |
+| 13 | kaçırıldı | insan | 167 px kutu, içinde insan görünmüyor | etiket hatası (UAVid) |
+| 14 | yanlış alarm | araç | mavi branda / çadır | benzer görünüm |
+| 15 | yanlış alarm | araç | terasta masa-sandalye (bahçe mobilyası) | benzer görünüm |
+| 16 | yanlış alarm | araç | bahçede yuvarlak şişme havuz | benzer görünüm |
+| 17 | yanlış alarm | araç | resmin kenarında koyu bir otomobil; UAVid "alçak bitki" etiketlemiş | etiketsiz gerçek nesne |
+| 18 | yanlış alarm | araç | park etmiş araç, etiketli; kutu kaymış (IoU < 0.5) | kutu uyuşmazlığı (aslında bulundu) |
+| 19 | yanlış alarm | araç | garaj önünde kısmen görünen araç; kutu fazla geniş | kutu uyuşmazlığı (aslında bulundu) |
+| 20 | yanlış alarm | araç | motosiklet + insan kümesi | UAVid'de sınıfı yok (clutter) |
+| 21 | yanlış alarm | insan | yolda yürüyen insan, etiketli; kutu tutmadı | kutu uyuşmazlığı (aslında bulundu) |
+| 22, 25 | yanlış alarm | insan | yolda siyah-beyaz yol işareti (aynı yer, iki kare) | benzer görünüm |
+| 23, 26 | yanlış alarm | insan | çimde uzanmış insan gibi görünüyor; etiket "alçak bitki" (aynı yer, iki kare) | büyük olasılıkla etiketsiz gerçek nesne |
+| 24 | yanlış alarm | insan | yukarıdan direk / lamba ve gölgesi | benzer görünüm (direk sınıfı yok) |
+| 27 | yanlış alarm | insan | kaldırımda küçük koyu nesne; insan mı, bariyer mi seçilemiyor | belirsiz |
 
-Gruplanmış: **kaçırılanlar** (14): çok küçük/uzak 9, alışılmadık duruş 2, gölge 1, kısmen görünür 1, etiket/çeviri tuhaflığı 1. **Yanlış alarmlar** (14): benzer görünüm 8, etiketsiz gerçek nesne 3, kutu uyuşmazlığı (aslında bulundu) 2, sınıfı olmayan nesne (motosiklet) 1.
+Gruplanmış: **kaçırılanlar** (14): çok küçük/uzak 9, alışılmadık duruş 2, gölge 1, kısmen görünür 1, etiket hatası 1. **Yanlış alarmlar** (14): benzer görünüm 6, etiketsiz gerçek nesne 3, kutu uyuşmazlığı 3, sınıfı olmayan nesne (motosiklet) 1, belirsiz 1. Yanlış alarm örnekleri tek tek UAVid maskesiyle karşılaştırılarak kontrol edildi.
 
-**Doğrulama:** 9, 12, 13, 14, 16, 17, 18, 25 numaralı örnekler UAVid'in orijinal renkli etiket maskesiyle karşılaştırıldı. İlk gözlemde 18 ve 25 "etiketsiz gerçek nesne" sanılmıştı; maskeye göre ikisi de etiketli, sorun kutu örtüşmesi. Eşik 0.5 yerine 0.3 alınınca duyarlılık araçta 0.55 → 0.57, insanda 0.12 → 0.14 oluyor: bu tür durumlar az, ana sonuç (boy) değişmiyor.
-
-Yani yanlış alarmların bir kısmı aslında doğru (etiketsiz gerçek araç ya da kutusu kaymış doğru tespit); ölçtüğümüz kesinlik gerçeğinden biraz düşük. Planlama açısından "benzer görünüm" yanlış alarmları zararsız (drone gereksiz dolaşır), ama altın kuralımıza göre asıl sorun küçük nesneleri kaçırmak.
+Yani yanlış alarmların bir kısmı aslında doğru; ölçtüğümüz kesinlik gerçeğinden düşük. Planlama açısından "benzer görünüm" yanlış alarmları zararsız (drone gereksiz dolaşır), ama altın kuralımıza göre asıl sorun küçük nesneleri kaçırmak.
 
 ## 5. Enes'e özet (`veri/algi_ozet.json`)
 
 - **En küçük güvenilir nesne:** 4K resimde ~48 px (√alan), modelin gözünde ~16 px. UAVid'in ~50 m eğik çekiminde yaklaşık **3.2 m** (aynı resimdeki araçlar 4.5 m sayılarak; yaklaşık bir değer, kesin ölçek için kalibrasyon lazım, Y-5).
-- **Konum hatası:** bulunan nesnelerde kutu kenarı medyan 0.33 m, %95'te 1.32 m kayıyor. Gazebo hücresi 2 m olduğuna göre **1 hücre güvenlik payı yeterli** (bugünkü değer).
+- **Konum hatası:** bulunan nesnelerde kutu kenarı medyan 0.33 m, %95'te 1.04 m kayıyor. Gazebo hücresi 2 m olduğuna göre **1 hücre güvenlik payı yeterli** (bugünkü değer).
 - **Ama:** pay sadece *bulunan* nesneyi korur. 3 m'den küçük olup hiç bulunmayan nesneye (insan ~0.5 m, direk, tabela) pay işe yaramaz. Alçak uçuşta (5-10 m) bunlar için ayrı bir kural gerekir: ör. insan olabilecek bölgelerde (kaldırım, meydan) en alçak katmanı kapatmak ya da bu nesneleri boy aralığına göre "bilinmiyor = sonsuz" saymak. Enes ve Lider'le konuşulacak.
 
 ## 6. Ne yapılabilir? (öneriler)
