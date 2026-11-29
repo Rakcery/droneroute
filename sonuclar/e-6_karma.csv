@@ -1,0 +1,11 @@
+kart,deney,yontem,sahne,metrik,deger,birim
+E-6,karma_buyuk_harita,sadece_dstar,40_rastgele_120x84,carpan_ucus,3,adet
+E-6,karma_buyuk_harita,sadece_dstar,40_rastgele_120x84,takilan_ucus,0,adet
+E-6,karma_buyuk_harita,sadece_dstar,40_rastgele_120x84,ort_varis,128.1,adim
+E-6,karma_buyuk_harita,sadece_dstar,40_rastgele_120x84,sure,7.83,ms
+E-6,karma_buyuk_harita,sadece_dstar,40_rastgele_120x84,sipp_orani,0.0,oran
+E-6,karma_buyuk_harita,karma_dstar_sipp,40_rastgele_120x84,carpan_ucus,0,adet
+E-6,karma_buyuk_harita,karma_dstar_sipp,40_rastgele_120x84,takilan_ucus,0,adet
+E-6,karma_buyuk_harita,karma_dstar_sipp,40_rastgele_120x84,ort_varis,137.0,adim
+E-6,karma_buyuk_harita,karma_dstar_sipp,40_rastgele_120x84,sure,2.58,ms
+E-6,karma_buyuk_harita,karma_dstar_sipp,40_rastgele_120x84,sipp_orani,0.223,oran
