@@ -1,0 +1,11 @@
+kart,deney,yontem,sahne,metrik,deger,birim
+E-6,sipp_karsilastirma,sipp,314_rastgele_8x10,ort_varis,12.611,kare
+E-6,sipp_karsilastirma,dstar_yaklasimi,314_rastgele_8x10,ort_varis,14.185,kare
+E-6,sipp_karsilastirma,sipp,314_rastgele_8x10,carpan_dunya,0,adet
+E-6,sipp_karsilastirma,dstar_yaklasimi,314_rastgele_8x10,carpan_dunya,4,adet
+E-6,sipp_karsilastirma,sipp,314_rastgele_8x10,takilan_dunya,0,adet
+E-6,sipp_karsilastirma,dstar_yaklasimi,314_rastgele_8x10,takilan_dunya,0,adet
+E-6,sipp_karsilastirma,sipp,314_rastgele_8x10,acilan_dugum,29.9,adet
+E-6,sipp_karsilastirma,dstar_yaklasimi,314_rastgele_8x10,acilan_dugum,240.4,adet
+E-6,sipp_karsilastirma,sipp,314_rastgele_8x10,sure,0.178,ms
+E-6,sipp_karsilastirma,dstar_yaklasimi,314_rastgele_8x10,sure,0.993,ms
