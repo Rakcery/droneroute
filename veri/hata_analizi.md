@@ -85,7 +85,34 @@ Yani yanlış alarmların bir kısmı aslında doğru; ölçtüğümüz kesinlik
 
 ## 6. Ne yapılabilir? (öneriler)
 
-1. **Parçalı tahmin (tiling):** 4K resmi 1280'lik 6 parçaya bölüp her birini ayrı tahmin etmek. İnsan modelin gözünde 8 px yerine ~25 px olur; tablodaki boy eşiğine göre insan duyarlılığı belirgin artmalı. Kod değişikliği küçük (sadece `drone_yolo.py`'nin tahmin kısmı), CPU süresi ~6 kat. En ucuz ve en etkili adım.
+1. **Parçalı tahmin (tiling):** 4K resmi 1280'lik 6 parçaya bölüp her birini ayrı tahmin etmek. **Denendi, sonuç §7'de:** küçük nesneler beklendiği gibi daha çok bulunuyor ama yanlış alarm 3 katına çıkıyor; tek başına bedava bir kazanç değil.
 2. **Daha çok insan örneği:** pilot sette 5495 insan var ama çoğu çok küçük. Daha alçaktan çekilmiş veri (kampüs çekimleri, Y-5; Gazebo, Y-4).
 3. **Etiket temizliği:** test setindeki etiketsiz gerçek araçlar/insanlar ölçümü bozuyor; Y-4'te Gazebo'nun otomatik etiketleri bu sorunu taşımaz.
 4. **Direk / motosiklet sınıfı** (açık konu, `veri/README.md`).
+
+## 7. Parçalı tahmin denemesi (§6.1, Lider'in isteği)
+
+Aynı model (`kendi_y2`, 1280), aynı 30 test resmi. Parçalı: 4K resim yatayda 3, dikeyde 2 parçaya bölündü (komşular %20 biniyor), her parçaya ve bir kez de resmin tamamına bakıldı (büyük nesneler bölünmesin), aynı nesnenin kopyaları elendi (`drone_yolo.yolo_tahmin`, `ayni_nesneleri_ele`). Sayılar `sonuclar/y-3_parcali.csv`; parçasız satırlar `y-3_hata.csv` ile aynı koşu.
+
+| | Araç duyarlılık | Araç yanlış alarm | Araç kesinlik | İnsan duyarlılık | İnsan yanlış alarm |
+|---|---|---|---|---|---|
+| Bütün resim (Y-3) | 0.55 | 72 | 0.65 | 0.12 | 8 |
+| 6 parça + bütün resim | **0.62** | **215** | **0.42** | **0.23** | 17 |
+
+Boya göre duyarlılık (adet Y-3 §2'deki gibi):
+
+| Boy (4K piksel, √alan) | araç: bütün → parçalı | insan: bütün → parçalı |
+|---|---|---|
+| 0-16 | 0.00 → 0.20 (5) | 0.00 → 0.17 (18) |
+| 16-24 | 0.00 → 0.16 (32) | 0.10 → 0.20 (10) |
+| 24-32 | 0.12 → 0.24 (17) | 0.25 → 0.42 (12) |
+| 32-48 | 0.36 → **0.55** (33) | 0.30 → 0.30 (10) |
+| 48-64 | 0.59 → 0.74 (34) | 0.00 → 0.00 (4) |
+| 64-96 | 0.73 → 0.73 (60) | 0.00 → 0.00 (1) |
+| 96+ | 0.86 → 0.85 (66) | 0.00 → 0.00 (2) |
+
+- **Beklenen oldu:** küçük nesneler daha çok bulunuyor. Araçta "yarısından fazlası bulunur" eşiği 48 pikselden **32 piksele** iniyor; insan duyarlılığı neredeyse iki katı (ama 57 insanın 13'ü, sayı az).
+- **Bedeli:** yanlış alarm 72'den 215'e. Bir kısmına baktık: birkaçı etiketlenmemiş gerçek araç, çoğu branda, kaydırak, tabela, bahçe eşyası. Sebep: model bütün resim üzerinde eğitildi, nesneleri hep küçük gördü; parçada 3 kat büyük görünen şeylerde şaşırıyor. Aynı yanlış alarm düzeyinde (güven eşiğini yükseltince) parçalı tahminin araç duyarlılığı bütün resimden iyi değil.
+- **Süre:** her resme 7 kez bakılıyor, CPU'da ~3 kat yavaş.
+- **Karar önerisi:** seçenek olarak kalsın, varsayılan kapalı (`--parca 3x2`). Altın kurala göre (kaçırmak daha kötü) küçük nesnenin önemli olduğu alçak uçuşta açılabilir; planlama yanlış alarmı "gereksiz dolaşma" olarak öder. Asıl çözüm Y-4'te: ikinci ince ayarda eğitim resimlerini de parçalara bölmek, model nesneleri o boyda da görsün. Sonra bu tablo yeniden ölçülür.
+- Projede kullanmak: `python drone_vision.py --video ... --yontem yolo --model models/kendi_y2.pt --imgsz 1280 --parca 3x2`. Video kareleri artık YOLO'ya küçültülmeden gidiyor (eskiden 880x616'ya küçültülüp öyle bakılıyordu; parçalı tahmin o küçük karede anlamsızdı).

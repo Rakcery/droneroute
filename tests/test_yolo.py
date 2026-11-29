@@ -190,6 +190,39 @@ for use3d in (False, True):
     assert min(x[0] for x in res) > 0.8 and sum(x[1] for x in res) == 0 and sum(x[2] for x in res) == 0
     assert sum(x[3]["reached"] for x in res) > 0
 
+# 4.5) Parçalı tahmin ve büyük kare (model gerekmez)
+#   - parçalar resmi boşluksuz kaplıyor, komşular biniyor
+#   - aynı nesnenin iki parçadan gelen kopyası eleniyor, farklı nesneler ve farklı sınıflar kalıyor
+#   - YoloDetector büyük karedeki kutuyu 880x616 kareye doğru ölçekliyor
+for W, H, izg in ((3840, 2160, (3, 2)), (1920, 1080, (2, 2)), (880, 616, (1, 1))):
+    ps = Y.parcalar(W, H, izg)
+    kapli = np.zeros((H, W), bool)
+    for x1, y1, x2, y2 in ps:
+        kapli[y1:y2, x1:x2] = True
+    assert kapli.all() and len(ps) == izg[0] * izg[1], "parçalar resmi kaplamıyor"
+    if izg[0] > 1:
+        assert ps[0][2] > ps[1][0], "komşu parçalar binmiyor"
+t = [(3, 0.9, (100, 100, 140, 120), None), (3, 0.6, (102, 101, 141, 121), None),   # aynı araç iki parçadan
+     (3, 0.5, (120, 100, 140, 120), None),                                         # kesilmiş kopyası (içinde)
+     (3, 0.8, (300, 300, 340, 320), None), (4, 0.7, (100, 100, 110, 125), None)]   # başka araç, aynı yerde insan
+kalan = Y.ayni_nesneleri_ele(t)
+assert sorted(k[1] for k in kalan) == [0.7, 0.8, 0.9], f"kopya eleme yanlış: {kalan}"
+
+
+class _Sahte:
+    """Model yerine: büyük karede sabit bir kutu döner."""
+    def __call__(self, frame):
+        return [Y.Detection("arac", 0.9, (1920, 1080, 2304, 1296))]
+
+
+yd = Y.YoloDetector(_Sahte())
+yd.tam_kare = np.zeros((2160, 3840, 3), np.uint8)               # 4K kare
+yd.process(np.zeros((V.FRAME_H, V.FRAME_W, 3), np.uint8))       # boru hattının küçük karesi
+b = yd.dets[0].box
+assert abs(b[0] - 440) < 1e-6 and abs(b[1] - 308) < 1e-6 and abs(b[2] - 528) < 1e-6 and abs(b[3] - 369.6) < 1e-6
+assert yd.tam_kare is None, "büyük kare bir kere kullanılmalı"
+print("parcali tahmin + buyuk kare: kaplama, kopya eleme ve olcekleme dogru")
+
 # 5) Gerçek model (isteğe bağlı)
 try:
     import ultralytics
