@@ -496,6 +496,8 @@ class Perception:
     Yükseklik görüntüsü verilirse (derinlik kamerası, 3D planlama için) ayrıca:
       self.height        : raw hücrelerdeki engelin yüksekliği (metre); bilinmiyorsa inf, boşsa 0
       self.moving_height : moving_tti'deki hücreye gelecek engelin yüksekliği (yoksa 0, bilinmiyorsa inf)
+    Her zaman ayrıca (S-1 v1.1):
+      self.moving_now    : ROWS x COLS bool, raw hücrelerinden şu an hareket eden bir engele ait olanlar
     Yükseklik yoksa (webcam) her engel sonsuz yüksek sayılır: üstünden uçulmaz, 3D planlama 2D gibi davranır.
     YOLO yönteminde derinlik kamerası yoksa boylar algılayıcıdan gelir (sınıftan ya da eğik kameradan tahmin).
     """
@@ -507,6 +509,7 @@ class Perception:
         self.last_mask = np.zeros((FRAME_H, FRAME_W), np.uint8)
         self.height = np.zeros((ROWS, COLS))
         self.moving_height = np.zeros((ROWS, COLS))
+        self.moving_now = np.zeros((ROWS, COLS), bool)   # S-1 v1.1: şu an hareket eden engelin hücreleri
 
     @property
     def unseen(self):
@@ -521,6 +524,7 @@ class Perception:
         raw = self.filter.update(self.det.to_cells(self.last_mask))
         moving = self.tracker.update(self.last_mask, height)   # takip her zaman çalışsın (çizim için)
         self.moving_height = self.tracker.tti_height
+        self.moving_now = raw & self.tracker.now_cells()      # sözleşme: sadece dolu (raw) hücre hareketli olabilir
         if height is None:
             self.height = np.where(raw, np.inf, 0.0)
         else:

@@ -60,6 +60,14 @@ def sahte_algi(kare=0):
     return raw, height, tti, mh              # sözleşmedeki sırayla dön
 
 
+def sahte_moving_now(kare=0):
+    """S-1 v1.1: o karede şu an hareket eden engelin hücreleri (28x40 bool). Sahte sahnede sadece kamyon (sütun 30-31)."""
+    raw, _, _, _ = sahte_algi(kare)          # aynı karenin sahte algısı
+    mn = np.zeros((ROWS, COLS), bool)        # hepsi "hareketsiz" başla
+    mn[:, 30:32] = raw[:, 30:32]             # kamyonun şu an kapladığı dolu hücreler hareketli
+    return mn
+
+
 # ---------------- S-2 / S-3: rota (Enes -> Kerem) ----------------
 def sahte_rota_hucre():
     """3D hücre rotası [(x, y, z), ...]: kalkıştan sağa düz git, ortada 10 m'ye çık, sonra in."""
