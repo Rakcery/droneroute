@@ -30,6 +30,16 @@ perc.moving_height   # 28x40 float: moving_tti'deki hücreye gelecek engelin boy
 | `height` | 28×40 float | Engel boyu (m); boş 0; bilinmiyor `inf` |
 | `moving_height` | 28×40 float | Gelecek hareketli engelin boyu (m) |
 
+**v1.1 önerisi (Enes, E-5 hafızalı harita için; isteğe bağlı, geriye uyumlu):**
+
+| Ad | Tip | Anlamı |
+|---|---|---|
+| `unseen` | 28×40 bool ya da `None` | Kamera bu karede bu hücreyi **görmedi**. Kodda zaten var (`perc.unseen`); dik kamerada `None` = her yer görüldü |
+| `moving_now` | 28×40 bool | `raw` hücrelerinden **şu an hareketli** bir engele ait olanlar (takipçinin o anki nesneleri). **Yeni**, Yağmur ekler |
+| `stamp` | float (s) | Karenin zamanı. ROS'ta zaten aynı kamera zaman damgası var; Python arayüzüne `perc.stamp` olarak eklenir |
+
+Kullanan: `drone_worldmap.WorldMap.update(raw, height, gorunen=~unseen, hareketli=moving_now)`. İz ömrü saniye cinsinden (2,5 s) olduğu için ileride `stamp` ile hesaplanacak. Sahte veri: `unseen=None`, `moving_now` = kamyon hücreleri (sütun 30-31), `stamp = kare / 20`.
+
 ROS 2 topic'leri (hepsi `nav_msgs/OccupancyGrid`, aynı kamera zaman damgası, kodlama `droneroute_ros/codec.py`): `/obstacles/grid` (100 dolu, 0 boş) · `/obstacles/tti` (-1 gelmiyor, 0..100 = 5 × kare) · `/obstacles/height` ve `/obstacles/tti_height` (metre, yukarı yuvarlanır, -1 bilinmiyor). Planlama, güvenlik payı ve duvar/ceza kararı **algıda değil planlamada** verilir.
 Sahte veri: `sahte_veri.sahte_algi(kare)` → `(raw, height, moving_tti, moving_height)`.
 
