@@ -226,6 +226,24 @@ class Tracker:
                 best, best_d = t, d
         return best
 
+    # --- 4.5: şu an hareket edenler (S-1 v1.1 moving_now) ---
+    def now_cells(self):
+        """
+        ROWS x COLS bool: bu karede görülmüş (misses == 0), onaylı ve hareketli izlerin şu an kapladığı hücreler.
+        tti'nin h = 0 anı gibi, ama sadece bu karede gerçekten görülen izler: görünmeyip tahminle süzülen iz
+        "şu an burada" sayılmaz (orayı hafızalı harita kendi kuralıyla bilir). Duran iz de sayılmaz.
+        """
+        out = np.zeros((ROWS, COLS), bool)            # hepsi "hareketli değil" başla
+        for t in self.tracks:                         # her iz için
+            if t.misses or not (t.confirmed and t.moving):
+                continue                              # bu karede görülmedi, ya da gerçek/hareketli değil: atla
+            p = t.points_at(0)                        # izin şu anki noktaları (piksel)
+            cx = np.floor(p[:, 0] / self.cell).astype(np.int64)   # noktanın sütunu
+            cy = np.floor(p[:, 1] / self.cell).astype(np.int64)   # noktanın satırı
+            ok = (cx >= 0) & (cx < COLS) & (cy >= 0) & (cy < ROWS) # ızgara dışına taşanları at
+            out[cy[ok], cx[ok]] = True                # bu hücreleri işaretle
+        return out
+
     # --- 5: tahmin ---
     def tti(self):
         """

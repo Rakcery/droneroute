@@ -35,7 +35,7 @@ perc.moving_height   # 28x40 float: moving_tti'deki hücreye gelecek engelin boy
 | Ad | Tip | Anlamı |
 |---|---|---|
 | `unseen` | 28×40 bool ya da `None` | Kamera bu karede bu hücreyi **görmedi**. Kodda zaten var (`perc.unseen`); dik kamerada `None` = her yer görüldü |
-| `moving_now` | 28×40 bool | `raw` hücrelerinden **şu an hareketli** bir engele ait olanlar (takipçinin o anki nesneleri). **Yeni**, Yağmur ekler |
+| `moving_now` | 28×40 bool | `raw` hücrelerinden **şu an hareketli** bir engele ait olanlar (takipçinin o anki nesneleri). **Yeni**, eklendi: `perc.moving_now` (bu karede görülen, onaylı ve hareketli izlerin hücreleri ∩ `raw`); sahte: `sahte_veri.sahte_moving_now(kare)` |
 | `stamp` | float (s) | Karenin zamanı. ROS'ta zaten aynı kamera zaman damgası var; Python arayüzüne `perc.stamp` olarak eklenir |
 
 Kullanan: `drone_worldmap.WorldMap.update(raw, height, gorunen=~unseen, hareketli=moving_now)`. İz ömrü saniye cinsinden (2,5 s) olduğu için ileride `stamp` ile hesaplanacak. Sahte veri: `unseen=None`, `moving_now` = kamyon hücreleri (sütun 30-31), `stamp = kare / 20`.
