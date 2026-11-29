@@ -292,6 +292,7 @@ class SimScene:
 class Source:
     def __init__(self, args):
         self.sim, self.cap, self.first = None, None, None
+        self.yolo = None                               # build() koyar: video karesinin büyük hâlini YOLO'ya ver
         self.cam = None                                # eğik kamera (--perspektif): sim bu kameradan çizilir
         if args.video or args.kamera:
             self.cap = cv2.VideoCapture(args.video if args.video else args.kamera_id)
@@ -323,14 +324,20 @@ class Source:
             return frame, gt
         if self.first is not None:                     # açılışta test için okunan kareyi kaybetme
             frame, self.first = self.first, None
-            return cv2.resize(frame, (FRAME_W, FRAME_H)), None
+            return self._kucult(frame), None
         ok, frame = self.cap.read()
         if not ok and self.name == "video":           # video bitti, başa sar
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
             ok, frame = self.cap.read()
         if not ok:
             return None, None
-        return cv2.resize(frame, (FRAME_W, FRAME_H)), None
+        return self._kucult(frame), None
+
+    def _kucult(self, frame):
+        """Kareyi boru hattının boyuna (880x616) küçült; YOLO varsa büyük hâlini ona ayrıca ver (küçük nesneler)."""
+        if self.yolo is not None:
+            self.yolo.tam_kare = frame                 # model büyük kareye bakacak, kutular 880x616'ya ölçeklenecek
+        return cv2.resize(frame, (FRAME_W, FRAME_H))
 
 
 # ---------------- Algılama ----------------
@@ -923,7 +930,7 @@ def make_yolo(args, src):
             raise SystemExit("[!] --model sim sadece simülasyonda çalışır")
         backend = Y.SimOracle(src.sim, src.cam)
     else:
-        backend = Y.UltralyticsBackend(args.model, args.guven)
+        backend = Y.UltralyticsBackend(args.model, args.guven, args.imgsz, izgara=Y.izgara_oku(args.parca))
     return Y.YoloDetector(backend, proj)
 
 
@@ -958,6 +965,7 @@ def build(args):
     det = ObstacleDetector(args.yontem)
     if args.yontem in ("yolo", "hibrit"):
         det.yolo = make_yolo(args, src)
+        src.yolo = det.yolo                            # video karesinin büyük hâli YOLO'ya
         if args.perspektif and args.yontem == "hibrit":
             print("[i] Eğik kamerada hibrit = yolo (renk yöntemi kuşbakışı varsayar)")
     if src.sim:

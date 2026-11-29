@@ -41,6 +41,7 @@ SINIFLAR = sahte_veri.SINIFLAR               # ['vinc', 'bina', 'agac', 'arac', 
 NESNE_SINIFLARI = (3, 4)                     # nesne nesne analiz: arac, insan (bina/agac bölge olarak etiketli)
 IOU_ESIK = 0.5                               # bundan fazla örtüşüyorsa "aynı nesneyi bulmuş"
 ARAC_BOYU_M = 4.5                            # ölçek cetveli: ortalama bir araç ~4.5 m (piksel -> metre için)
+Y3_CSV = os.path.join(KOK, "sonuclar", "y-3_hata.csv")   # Y-3'ün asıl sonucu (algi_ozet.json ile birlikte yazılır)
 HUCRE_M = 2.0                                # Gazebo / eğik kamerada bir hücre (S-0: hucre_m)
 BOY_ARALIKLARI = [0, 16, 24, 32, 48, 64, 96, 10_000]   # nesne boyu (√alan, 4K piksel) aralıkları
 GUVENILIR = 0.5                              # bir boy aralığında en az bu kadarı bulunuyorsa "güvenilir"
@@ -84,16 +85,31 @@ def etiket_oku(yol, W, H, guven_var=False):
     return out
 
 
-def model_tahminleri(model, resim_yolu, imgsz, kayit_yolu):
-    """Modelin tahminlerini alır, S-5 kutu biçiminde (+güven) kaydeder: bir dahaki sefere --tahmin ile hızlı."""
-    r = model.predict(resim_yolu, imgsz=imgsz, conf=0.25, verbose=False)[0]
-    H, W = r.orig_shape
+def model_tahminleri(model, resim_yolu, imgsz, kayit_yolu, izgara=None):
+    """Modelin tahminlerini alır, S-5 kutu biçiminde (+güven) kaydeder: bir dahaki sefere --tahmin ile hızlı.
+    izgara verilirse (ör. (3, 2)) parçalı tahmin: drone_yolo.yolo_tahmin, projedeki ile aynı kod."""
+    import drone_yolo                        # parçalı tahmin projede nasılsa burada da öyle olsun
+    img = cv2.imread(resim_yolu)             # resmi oku
+    H, W = img.shape[:2]                     # boyu
     satirlar = []
-    for (x1, y1, x2, y2), k, c in zip(r.boxes.xyxy.tolist(), r.boxes.cls.tolist(), r.boxes.conf.tolist()):
+    for k, c, (x1, y1, x2, y2), _ in drone_yolo.yolo_tahmin(model, img, imgsz, 0.25, izgara):
+        k = sinif_no(model, k)               # modelin numarası -> S-5 numarası (YOLOE gibi başka sözlüklü modeller)
+        if k is None:
+            continue                         # bizim 6 sınıftan biri değil
         satirlar.append(f"{int(k)} {(x1 + x2) / 2 / W:.6f} {(y1 + y2) / 2 / H:.6f} {(x2 - x1) / W:.6f} {(y2 - y1) / H:.6f} {c:.4f}")
     os.makedirs(os.path.dirname(kayit_yolu), exist_ok=True)
     with open(kayit_yolu, "w", encoding="utf-8") as f:
         f.write("\n".join(satirlar) + "\n")
+
+
+def sinif_no(model, k):
+    """Modelin sınıf numarası -> S-5 numarası (0 vinc ... 5 kus). kendi_y2'de aynı; YOLOE'de ad üzerinden eşlenir."""
+    ad = str(model.names[int(k)]).lower()    # modelin bu numaraya verdiği ad
+    if ad in SINIFLAR:
+        return SINIFLAR.index(ad)            # zaten bizim ad (kendi_y2)
+    import drone_yolo
+    bizim = drone_yolo.NAME2CLASS.get(ad)    # "car" -> "arac" gibi
+    return SINIFLAR.index(bizim) if bizim in SINIFLAR else None
 
 
 # ---------------- Eşleme ----------------
@@ -180,7 +196,7 @@ def test_resimleri(veri_kok):
     return out
 
 
-def analiz(veri_kok, tahmin_kok, model=None, imgsz=1280, ornek_kok=None, en_fazla_ornek=30):
+def analiz(veri_kok, tahmin_kok, model=None, imgsz=1280, ornek_kok=None, en_fazla_ornek=30, izgara=None):
     """Bütün test setini analiz eder; nesne kayıtları ve özet sayılar döner."""
     kayitlar = []                            # her gerçek nesne ve her yanlış alarm için bir satır
     hata_hata = []                           # (puan, kırpma bilgisi) örnek seçmek için
@@ -188,7 +204,7 @@ def analiz(veri_kok, tahmin_kok, model=None, imgsz=1280, ornek_kok=None, en_fazl
         ad = os.path.splitext(os.path.basename(resim))[0]
         tahmin_yolu = os.path.join(tahmin_kok, sahne, ad + ".txt")
         if model is not None:
-            model_tahminleri(model, resim, imgsz, tahmin_yolu)
+            model_tahminleri(model, resim, imgsz, tahmin_yolu, izgara)
         img = cv2.imread(resim)
         H, W = img.shape[:2]
         gri = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -258,13 +274,13 @@ def oran(liste):
     return (sum(1 for k in liste if k["durum"] == "bulundu") / len(liste) if liste else float("nan"), len(liste))
 
 
-def ozet(kayitlar, model_adi):
+def ozet(kayitlar, model_adi, kart="Y-3"):
     gercek = [k for k in kayitlar if k["durum"] != "yanlis_alarm"]
     yanlis = [k for k in kayitlar if k["durum"] == "yanlis_alarm"]
     satirlar, md = [], []
 
     def ekle(deney, yontem, sahne, metrik, deger, birim):
-        satirlar.append(dict(kart="Y-3", deney=deney, yontem=yontem, sahne=sahne, metrik=metrik,
+        satirlar.append(dict(kart=kart, deney=deney, yontem=yontem, sahne=sahne, metrik=metrik,
                              deger=round(deger, 4) if isinstance(deger, float) else deger, birim=birim))
 
     # 1) Sınıf başına
@@ -278,6 +294,19 @@ def ozet(kayitlar, model_adi):
         kes = bulunan / (bulunan + fa) if bulunan + fa else float("nan")
         md.append(f"| {ad} | {n} | {bulunan} | {r:.2f} | {fa} | {kes:.2f} |")
         ekle("nesne", model_adi, ad, "duyarlilik", r, "oran"); ekle("nesne", model_adi, ad, "kesinlik", kes, "oran")
+
+    # 1.5) Sahne başına (VisDrone'da sahneler çok farklı: alçak-yakın, kalabalık, yüksek-tepeden)
+    sahneler = sorted({k["sahne"] for k in kayitlar})
+    if len(sahneler) > 1:
+        md.append("\n| Sahne | Sınıf | Duyarlılık (adet) | Yanlış alarm |\n|---|---|---|---|")
+        for sh in sahneler:
+            for s in NESNE_SINIFLARI:
+                ad = SINIFLAR[s]
+                r, n = oran([k for k in gercek if k["sinif"] == ad and k["sahne"] == sh])
+                fa = sum(1 for k in yanlis if k["sinif"] == ad and k["sahne"] == sh)
+                md.append(f"| {sh} | {ad} | {r:.2f} ({n}) | {fa} |")
+                ekle("sahne", model_adi, f"{sh.split('/')[-1]}_{ad}", "duyarlilik", r, "oran")
+                ekle("sahne", model_adi, f"{sh.split('/')[-1]}_{ad}", "yanlis_alarm", fa, "adet")
 
     # 2) Boya göre (asıl soru: kaç pikselden küçüğü bulunamıyor?)
     md.append("\n| Boy (4K piksel, √alan) | Modelin gözünde (1280) | araç | insan |\n|---|---|---|---|")
@@ -369,23 +398,39 @@ def deneme():
 def main():
     ap = argparse.ArgumentParser(description="Y-3: algılama hata analizi")
     ap.add_argument("--model", default=os.path.join(KOK, "models", "kendi_y2.pt"), help="YOLO modeli")
-    ap.add_argument("--tahmin", default=None, help="kaydedilmiş tahmin klasörü (verilirse model çalıştırılmaz)")
+    ap.add_argument("--tahmin", default=None,
+                    help="tahmin klasörü: varsa model çalıştırılmaz, yoksa model çalışır ve buraya yazar")
     ap.add_argument("--imgsz", type=int, default=1280, help="modelin resim boyu (eğitimdeki gibi 1280)")
     ap.add_argument("--veri", default=os.path.join(KOK, "veri"), help="veri kökü (bolme.json burada)")
     ap.add_argument("--deneme", action="store_true", help="sahte veriyle kendi kendini dene")
+    ap.add_argument("--parca", default=None, help="parçalı tahmin, ör. 3x2 (drone_yolo.yolo_tahmin)")
+    ap.add_argument("--kart", default="Y-3", help="CSV'deki kart (Y-5'te VisDrone için Y-5)")
+    ap.add_argument("--csv", default=Y3_CSV, help="S-6 sonuç dosyası")
+    ap.add_argument("--ekle", action="store_true", help="CSV'yi silme, satırları sonuna ekle (iki modeli tek dosyada)")
     args = ap.parse_args()
     if args.deneme:
         deneme(); print("TAMAM"); return
     tahmin_kok = args.tahmin or os.path.join(args.veri, "_tahminler")
     model = None
-    if args.tahmin is None:
+    if args.tahmin is None or not os.path.isdir(args.tahmin):   # kayıtlı tahmin yoksa modeli çalıştır, oraya yaz
         from ultralytics import YOLO
         model = YOLO(args.model)
         print(f"model: {args.model} (imgsz {args.imgsz}); test resimleri işleniyor...")
-    kayit = analiz(args.veri, tahmin_kok, model, args.imgsz, ornek_kok=os.path.join(args.veri, "_hata_ornekleri"))
-    model_adi = os.path.splitext(os.path.basename(args.model))[0]
-    satirlar, md, o = ozet(kayit, model_adi)
-    sahte_veri.sonuc_yaz(os.path.join(KOK, "sonuclar", "y-3_hata.csv"), satirlar)
+    import drone_yolo
+    izgara = drone_yolo.izgara_oku(args.parca)
+    kayit = analiz(args.veri, tahmin_kok, model, args.imgsz, ornek_kok=os.path.join(args.veri, "_hata_ornekleri"),
+                   izgara=izgara)
+    model_adi = os.path.splitext(os.path.basename(args.model))[0] + (f"_parca{args.parca}" if izgara else "")
+    satirlar, md, o = ozet(kayit, model_adi, args.kart)
+    if args.ekle and os.path.exists(args.csv):
+        import csv
+        with open(args.csv, encoding="utf-8") as f:
+            satirlar = list(csv.DictReader(f)) + satirlar     # eski satırlar + yeniler
+    sahte_veri.sonuc_yaz(args.csv, satirlar)
+    if args.kart != "Y-3" or izgara or os.path.abspath(args.csv) != Y3_CSV:   # deneme koşusu: Enes'in özetine dokunma
+        print("\n".join(md))
+        print(f"CSV: {args.csv} (algi_ozet.json'a dokunulmadı: o Y-3'ün asıl koşusu)")
+        return
     algi = dict(model=model_adi,
                 en_kucuk_nesne_px=o["en_kucuk_px"],
                 en_kucuk_nesne_m=round(o["en_kucuk_m"], 2) if o["en_kucuk_m"] else None,
@@ -400,7 +445,7 @@ def main():
         json.dump(algi, f, ensure_ascii=False, indent=1)
     print("\n".join(md))
     print("\nEnes'e (veri/algi_ozet.json):", json.dumps(algi, ensure_ascii=False, indent=1))
-    print("CSV: sonuclar/y-3_hata.csv · örnekler: veri/_hata_ornekleri/")
+    print(f"CSV: {args.csv} · örnekler: veri/_hata_ornekleri/")
     print("TAMAM")
 
 

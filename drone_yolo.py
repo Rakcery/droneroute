@@ -93,6 +93,88 @@ class Detection:
         return f"Detection({self.cls}, {self.conf:.2f}, {[round(v) for v in self.box]})"
 
 
+# ---------------- Parçalı tahmin (Y-3 önerisi) ----------------
+# Model resmi imgsz'ye küçültüp bakıyor: 4K resimde 30 piksellik bir insan 1280'de 10 piksele iner, kaybolur.
+# Çözüm: resmi üst üste binen parçalara böl, her parçaya ayrı bak (her parça imgsz'ye daha az küçülür),
+# kutuları büyük resme geri taşı, aynı nesnenin iki parçadan gelen kopyalarını ele. Büyük nesneler (bina)
+# parçalara bölünmesin diye istenirse resmin tamamına da bir kez bakılır.
+PARCA_ORTUSME = 0.2           # komşu parçalar birbirinin bu kadarını (oran) da görür: sınırdaki nesne kesilmesin
+ELE_IOU = 0.5                 # aynı sınıftan iki kutu bu kadar örtüşüyorsa aynı nesne
+ELE_ICINDE = 0.8              # küçük kutunun bu kadarı büyüğün içindeyse (parça sınırında kesilmiş kopya) aynı nesne
+
+
+def parcalar(W, H, izgara, ortusme=PARCA_ORTUSME):
+    """Resmi sutun x satir parçaya böler; her parça (x1, y1, x2, y2) piksel, komşusuyla 'ortusme' kadar biner."""
+    sutun, satir = izgara                                    # ör. (3, 2): yatayda 3, dikeyde 2 parça
+    pw = W / (sutun - (sutun - 1) * ortusme)                 # bir parçanın genişliği (binmeyle birlikte)
+    ph = H / (satir - (satir - 1) * ortusme)                 # bir parçanın yüksekliği
+    out = []                                                 # parça listesi
+    for j in range(satir):                                   # yukarıdan aşağı
+        for i in range(sutun):                               # soldan sağa
+            x1, y1 = i * pw * (1 - ortusme), j * ph * (1 - ortusme)   # parçanın sol üst köşesi
+            out.append((int(round(x1)), int(round(y1)),
+                        int(round(min(x1 + pw, W))), int(round(min(y1 + ph, H)))))   # resim dışına taşmasın
+    return out
+
+
+def _alan(k):
+    """Kutu alanı (piksel kare); ters kutu 0."""
+    return max(k[2] - k[0], 0.0) * max(k[3] - k[1], 0.0)
+
+
+def _kesisim(a, b):
+    """İki kutunun ortak alanı."""
+    return _alan((max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])))
+
+
+def ayni_nesneleri_ele(tespitler, iou_esik=ELE_IOU, icinde_esik=ELE_ICINDE):
+    """
+    tespitler: [(sinif, guven, kutu, poligon)]. Güveni yüksekten düşüğe gez; aynı sınıftan, daha önce
+    tutulan bir kutuyla çok örtüşen (IoU) ya da onun içinde kalan (parça sınırında kesilmiş kopya) kutuyu at.
+    Bu, kendi yazdığımız basit NMS (İng. non-maximum suppression: en güçlü olanı tut, kopyaları bastır).
+    """
+    tut = []                                                 # tutulanlar
+    for t in sorted(tespitler, key=lambda t: -t[1]):         # en emin olandan başla
+        kopya = False                                        # bu kutu tutulan biriyle aynı nesne mi
+        for u in tut:
+            if u[0] != t[0]:
+                continue                                     # farklı sınıf: karışmaz
+            ortak = _kesisim(t[2], u[2])                     # ortak alan
+            birlesim = _alan(t[2]) + _alan(u[2]) - ortak     # toplam kaplanan alan
+            kucuk = min(_alan(t[2]), _alan(u[2]))            # küçük kutunun alanı
+            if (birlesim > 0 and ortak / birlesim > iou_esik) or (kucuk > 0 and ortak / kucuk > icinde_esik):
+                kopya = True                                 # aynı nesne
+                break
+        if not kopya:
+            tut.append(t)                                    # yeni bir nesne: tut
+    return tut
+
+
+def yolo_tahmin(model, frame, imgsz=640, conf=0.25, izgara=None, tam_da=True, device="cpu"):
+    """
+    Ultralytics modeliyle tahmin; [(sinif_no, guven, (x1, y1, x2, y2), poligon ya da None)] döner, koordinatlar frame'de.
+    izgara=None: resmin tamamına bir kez bakar (eski davranış). izgara=(3, 2): parçalı; tam_da=True ise
+    büyük nesneler için resmin tamamına da bakılır, sonra kopyalar elenir.
+    """
+    H, W = frame.shape[:2]                                   # resmin boyu
+    pencereler = []                                          # bakılacak bölgeler
+    if izgara is None or tam_da:
+        pencereler.append((0, 0, W, H))                      # resmin tamamı
+    if izgara is not None:
+        pencereler += parcalar(W, H, izgara)                 # parçalar
+    out = []                                                 # bütün bölgelerin tespitleri
+    for x1, y1, x2, y2 in pencereler:
+        r = model.predict(frame[y1:y2, x1:x2], conf=conf, imgsz=imgsz, device=device, verbose=False)[0]
+        polys = r.masks.xy if r.masks is not None else [None] * len(r.boxes)
+        for box, c, k, p in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist(), polys):
+            kutu = (box[0] + x1, box[1] + y1, box[2] + x1, box[3] + y1)   # parçadan büyük resme taşı
+            poly = None
+            if p is not None and len(p) >= 3:
+                poly = np.round(np.asarray(p) + (x1, y1)).astype(np.int32)  # poligonu da taşı
+            out.append((int(k), float(c), kutu, poly))
+    return out if len(pencereler) == 1 else ayni_nesneleri_ele(out)
+
+
 # ---------------- Dedektörler (arka uç) ----------------
 def prepare_model(path=DEFAULT_MODEL):
     """Açık sözlük YOLOE modeline bizim sınıf adlarını göm ve kaydet (bir kerelik, internet gerekir)."""
@@ -115,7 +197,7 @@ def prepare_model(path=DEFAULT_MODEL):
 class UltralyticsBackend:
     """Ultralytics YOLO (CPU). model=None: bizim sözlüklü YOLOE; yoksa bir kere hazırlanır."""
 
-    def __init__(self, model=None, conf=0.25, imgsz=640, device="cpu"):
+    def __init__(self, model=None, conf=0.25, imgsz=640, device="cpu", izgara=None):
         try:
             from ultralytics import YOLO
         except ImportError as e:
@@ -125,18 +207,16 @@ class UltralyticsBackend:
             prepare_model(path)
         self.model = YOLO(path)
         self.conf, self.imgsz, self.device = conf, imgsz, device
+        self.izgara = izgara                    # None: resmin tamamı; (3, 2): parçalı tahmin (yolo_tahmin)
         self.map = {int(i): NAME2CLASS.get(n.lower()) for i, n in self.model.names.items()}
         if not any(self.map.values()):
             print(f"[!] {path}: sınıf adlarının hiçbiri tanıdık değil (NAME2CLASS'a ekle): {self.model.names}")
 
     def __call__(self, frame):
-        r = self.model.predict(frame, conf=self.conf, imgsz=self.imgsz, device=self.device, verbose=False)[0]
-        polys = r.masks.xy if r.masks is not None else [None] * len(r.boxes)
         out = []
-        for box, conf, k, p in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist(), polys):
-            cls = self.map.get(int(k))
+        for k, conf, box, poly in yolo_tahmin(self.model, frame, self.imgsz, self.conf, self.izgara, device=self.device):
+            cls = self.map.get(k)                # modelin sınıf numarası -> bizim sınıf adımız
             if cls:
-                poly = np.round(p).astype(np.int32) if p is not None and len(p) >= 3 else None
                 out.append(Detection(cls, conf, box, poly))
         return out
 
@@ -396,13 +476,14 @@ class YoloDetector:
     def __init__(self, backend, projector=None):
         self.backend, self.projector = backend, projector
         self.dets, self.items = [], []          # son karenin tespitleri ve (sınıf, boy, bev poligonu)
+        self.tam_kare = None                    # videonun küçültülmemiş karesi (Source koyar); varsa model ona bakar
 
     @property
     def perspective(self):
         return self.projector is not None
 
     def process(self, frame):
-        self.dets = self.backend(frame)
+        self.dets = self.backend(frame) if self.tam_kare is None else self._tam_karede(frame)
         items = []
         for d in self.dets:
             if self.projector is None:
@@ -423,6 +504,21 @@ class YoloDetector:
             cv2.fillPoly(height, [poly], float(min(h, BIG)))
         self.items = items
         return mask, np.where(height >= BIG, np.inf, height)
+
+    def _tam_karede(self, frame):
+        """
+        Video kareleri boru hattında 880x616'ya küçültülüyor; 4K telefon videosunda küçük nesneler bu küçültmede
+        kayboluyor (Y-3: 48 pikselden küçükler zaten zor). Model küçültülmemiş kareye baksın, kutuları
+        880x616 kareye geri ölçekle: kalibrasyon ve grid hep 880x616'da kalır.
+        """
+        tam, self.tam_kare = self.tam_kare, None                 # bir kere kullan (bir sonraki kare yenisini koyar)
+        sx, sy = frame.shape[1] / tam.shape[1], frame.shape[0] / tam.shape[0]   # büyük -> küçük ölçek
+        out = []
+        for d in self.backend(tam):
+            x1, y1, x2, y2 = d.box
+            poly = None if d.poly is None else np.round(d.poly * (sx, sy)).astype(np.int32)
+            out.append(Detection(d.cls, d.conf, (x1 * sx, y1 * sy, x2 * sx, y2 * sy), poly))
+        return out
 
     def bev_view(self, frame):
         """Eğik kamera görüntüsünü zemine ser (kuşbakışı); ufkun üstü ve görünmeyen yer siyah."""
@@ -690,11 +786,23 @@ def main():
         return
     if not (args.resim or args.video):
         ap.error("--resim ya da --video ver (ya da --model-hazirla)")
-    run_demo(args, YoloDetector(UltralyticsBackend(args.model, args.guven), build_projector(args)))
+    run_demo(args, YoloDetector(UltralyticsBackend(args.model, args.guven, args.imgsz, izgara=izgara_oku(args.parca)),
+                                build_projector(args)))
+
+
+def izgara_oku(yazi):
+    """'3x2' -> (3, 2); None ya da boş -> None (parçasız)."""
+    if not yazi:
+        return None
+    sutun, satir = (int(v) for v in yazi.lower().split("x"))   # "3x2" -> 3 ve 2
+    return (sutun, satir)
 
 
 def add_camera_args(ap):
-    """Perspektif ayarları (drone_vision.py de kullanıyor)."""
+    """Perspektif ve YOLO ayarları (drone_vision.py de kullanıyor)."""
+    ap.add_argument("--imgsz", type=int, default=640, help="modelin resim boyu (kendi_y2 1280 ile eğitildi)")
+    ap.add_argument("--parca", default=None,
+                    help="parçalı tahmin, ör. 3x2: küçük nesneler için (Y-3), ~3 kat yavaş, yanlış alarm artar")
     ap.add_argument("--perspektif", action="store_true", help="kamera eğik bakıyor: tespitleri zemine indir")
     ap.add_argument("--irtifa", type=float, default=25.0, help="kamera yüksekliği (m)")
     ap.add_argument("--egim", type=float, default=35.0, help="kamera aşağı eğimi (derece, 90 = tam tepeden)")
