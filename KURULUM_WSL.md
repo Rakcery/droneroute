@@ -75,7 +75,7 @@ sudo dpkg -i /tmp/ros2-apt-source.deb
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y ros-jazzy-ros-base ros-jazzy-rqt-image-view ros-jazzy-rviz2 python3-colcon-common-extensions python3-opencv python3-numpy
+sudo apt install -y ros-jazzy-ros-base ros-jazzy-rqt-image-view ros-jazzy-rviz2 ros-jazzy-turtlesim python3-colcon-common-extensions python3-opencv python3-numpy
 ```
 
 (Bu sonuncusu uzun sürer, birkaç yüz MB iniyor.)
