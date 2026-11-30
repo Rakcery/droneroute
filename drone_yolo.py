@@ -67,7 +67,8 @@ CLASSES = {
     "vinc":  dict(prompts=("construction crane", "tower crane"), h=INF, d=8.0),
     "bina":  dict(prompts=("building", "building rooftop", "apartment building", "house"), h=30.0, d=12.0),
     "agac":  dict(prompts=("tree", "tree canopy"), h=15.0, d=5.0),
-    "arac":  dict(prompts=("truck", "bus", "car", "van", "excavator"), h=4.5, d=7.0),
+    "arac":  dict(prompts=("truck", "bus", "car", "van", "excavator", "motorcycle", "bicycle"), h=4.5, d=7.0),
+    # motosiklet ve bisiklet ayrı sınıf değil, araç sayılır (Lider kararı, Y-5: VisDrone'da ikisi de hiç bulunmuyordu)
     "insan": dict(prompts=("person",), h=INF, d=1.0),              # insanların üstünden uçulmaz
     "kus":   dict(prompts=("bird", "drone"), h=INF, fly=True, size=1.0),
 }
@@ -194,6 +195,12 @@ def prepare_model(path=DEFAULT_MODEL):
     return path
 
 
+def sozluk_guncel(model):
+    """Hazırlanmış YOLOE modelinin sözlüğü CLASSES'taki ifadelerle aynı mı? (eskiyse yeniden hazırlanmalı)"""
+    istenen = {p for v in CLASSES.values() for p in v["prompts"]}     # bugünkü ifadeler
+    return set(str(n) for n in model.names.values()) == istenen       # modelin bildiği ifadeler
+
+
 class UltralyticsBackend:
     """Ultralytics YOLO (CPU). model=None: bizim sözlüklü YOLOE; yoksa bir kere hazırlanır."""
 
@@ -206,6 +213,10 @@ class UltralyticsBackend:
         if model is None and not os.path.exists(path):
             prepare_model(path)
         self.model = YOLO(path)
+        if model is None and not sozluk_guncel(self.model):     # CLASSES'a ifade eklendiyse eski dosya eksik kalır
+            print("[i] YOLO sözlüğü değişmiş (drone_yolo.CLASSES), model yeniden hazırlanıyor...")
+            prepare_model(path)
+            self.model = YOLO(path)
         self.conf, self.imgsz, self.device = conf, imgsz, device
         self.izgara = izgara                    # None: resmin tamamı; (3, 2): parçalı tahmin (yolo_tahmin)
         self.map = {int(i): NAME2CLASS.get(n.lower()) for i, n in self.model.names.items()}

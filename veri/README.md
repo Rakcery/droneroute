@@ -104,7 +104,7 @@ Adımlar:
 
 Bilinen sınırlar:
 - **Bizim çeviriden:** bitişik binalar tek bölge olur (maske bina bloklarını ayırmıyor); bölgenin içindeki ağaç/avlu "delik" olarak korunur (çokgene köprüyle eklenir). Sınıfa göre en küçük leke: bina/ağaç ~40x40, araç ~13x13, insan ~6x6 piksel (4K'da); altı gürültü sayılır.
-- **UAVid'in kendi etiketlerinden (düzeltemeyiz):** motosiklet ve bisiklet sınıfı yok (etiketsiz kalır); kalabalıkta insanların bir kısmı etiketlenmemiş; küçük kulübe/baraka gibi yapılar çoğunlukla "clutter" (atılır). Model bu yüzden motosikleti ve kalabalığı eksik öğrenebilir; Y-3 hata analizinde ayrıca bakılacak.
+- **UAVid'in kendi etiketlerinden (düzeltemeyiz):** motosiklet ve bisiklet sınıfı yok (etiketsiz kalır); kalabalıkta insanların bir kısmı etiketlenmemiş; küçük kulübe/baraka gibi yapılar çoğunlukla "clutter" (atılır). Model bu yüzden motosikleti ve kalabalığı eksik öğrenebilir; Y-3 hata analizinde ayrıca bakılacak. Y-5'te doğrulandı (VisDrone'da motosiklet 285'te 7, bisiklet 63'te 0). **Karar (Lider, 30 Kasım): motosiklet ve bisiklet ayrı sınıf olmaz, `arac` sayılır.** YOLOE sözlüğüne eklendi (`drone_yolo.CLASSES`); kendi modelimiz için Y-4'te Gazebo verisinde etiketli iki teker gerekir.
 - UAVid'de vinç ve kuş yok: onlar kampüs çekimleri ve Gazebo'dan (Y-4, Y-5).
 
 ## Kontrol aracı

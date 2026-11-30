@@ -406,6 +406,7 @@ def main():
     ap.add_argument("--parca", default=None, help="parçalı tahmin, ör. 3x2 (drone_yolo.yolo_tahmin)")
     ap.add_argument("--kart", default="Y-3", help="CSV'deki kart (Y-5'te VisDrone için Y-5)")
     ap.add_argument("--csv", default=Y3_CSV, help="S-6 sonuç dosyası")
+    ap.add_argument("--ad", default=None, help="CSV'de yöntem adı (varsayılan: model dosyasının adı)")
     ap.add_argument("--ekle", action="store_true", help="CSV'yi silme, satırları sonuna ekle (iki modeli tek dosyada)")
     args = ap.parse_args()
     if args.deneme:
@@ -420,7 +421,7 @@ def main():
     izgara = drone_yolo.izgara_oku(args.parca)
     kayit = analiz(args.veri, tahmin_kok, model, args.imgsz, ornek_kok=os.path.join(args.veri, "_hata_ornekleri"),
                    izgara=izgara)
-    model_adi = os.path.splitext(os.path.basename(args.model))[0] + (f"_parca{args.parca}" if izgara else "")
+    model_adi = args.ad or (os.path.splitext(os.path.basename(args.model))[0] + (f"_parca{args.parca}" if izgara else ""))
     satirlar, md, o = ozet(kayit, model_adi, args.kart)
     if args.ekle and os.path.exists(args.csv):
         import csv

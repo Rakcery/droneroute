@@ -46,12 +46,29 @@ Modeller: `kendi_y2` (Y-2, UAVid'le ince ayar) ve `droneroute_yoloe` (projedeki 
 3. **Araba iyi, van ve kamyon orta.** `kendi_y2` arabada UAVid'deki gibi (0.55); kutu biçimli büyük araçlarda düşüyor.
 4. **Yanlış alarm.** `kendi_y2` yüksek sahnede çok yanlış insan alarmı veriyor (99), YOLOE çok az yanlış alarm veriyor ama çok kaçırıyor.
 
-### Öneriler
+### Öneriler ve kararlar (Lider, 30 Kasım)
 
-1. **Kampüs denemesinde YOLOE** (varsayılan model) kullanılsın; `kendi_y2` ile de çalıştırıp karşılaştırılsın.
-2. **Y-4 ikinci ince ayarda alçak ve eğik görüntü şart.** Kerem'in planındaki açılar (15/25/40 m, 30/45/60°) tam bu eksiği kapatır; Gazebo'da yürüyen insan ve motosiklet modeli olmasını iste. VisDrone train'i doğrudan eğitime koymak yine sorunlu (bina ve ağaç etiketsiz, `veri/README.md`).
+1. **Kampüs denemesinde YOLOE kullanılacak** (karar). `kendi_y2` ile de çalıştırılıp karşılaştırılacak.
+2. **Y-4 ikinci ince ayarda alçak ve eğik görüntü şart** (karar, Kerem'e iletildi). Kerem'in planındaki açılar (15/25/40 m, 30/45/60°) tam bu eksiği kapatır; Gazebo'da yandan görünen yürüyen insan ve motosiklet/bisiklet modeli istendi. VisDrone train'i doğrudan eğitime koymak yine sorunlu (bina ve ağaç etiketsiz, `veri/README.md`).
 3. **İki modeli birlikte çalıştırmak** (birinin bulduğu engel sayılır): altın kurala uygun, kısa vadede en ucuz çözüm. Süre iki katı. İstenirse ayrı bir kart olarak yapılabilir.
-4. **İki teker için sınıf kararı:** motosikleti `arac`'a mı katalım, yoksa yeni sınıf mı (S-7, `direk` önerisiyle birlikte konuşulabilir)?
+4. **Motosiklet ve bisiklet ayrı sınıf olmayacak, `arac` sayılacak** (karar). YOLOE sözlüğüne eklendi, sonucu aşağıda.
+
+### İki teker YOLOE sözlüğüne eklendi
+
+`drone_yolo.CLASSES`'ta `arac`'a "motorcycle" ve "bicycle" eklendi; model yeniden hazırlandı (`python drone_yolo.py --model-hazirla`; eski sözlüklü model artık açılışta fark edilip kendiliğinden yeniden hazırlanıyor). Aynı 30 resim, CSV'de `droneroute_yoloe_iki_teker`.
+
+| | Eski sözlük | Yeni sözlük |
+|---|---|---|
+| Motosiklet (285) | 0.00 | **0.14** |
+| Bisiklet (63) | 0.00 | 0.05 |
+| Üç teker (72) | 0.03 | 0.12 |
+| Araç toplam duyarlılık | 0.22 | 0.25 |
+| Araç yanlış alarm / kesinlik | 36 / 0.90 | 68 / 0.85 |
+| Alçak-yakın sahnede araç (359) | 0.51 | 0.57 |
+| Kalabalık sahnede araç (291) | 0.26 | 0.30 |
+| İnsan duyarlılık | 0.19 | 0.18 |
+
+İki teker artık en azından bazen bulunuyor; yanlış alarm biraz arttı (altın kurala göre kabul edilebilir), insan neredeyse aynı. Motosiklette %14 hâlâ düşük: kalıcı çözüm Y-4'te Gazebo'daki etiketli iki tekerle kendi modelimizi eğitmek.
 
 ## B. Kampüs videosu (çekimden sonra doldurulacak)
 
