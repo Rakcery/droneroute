@@ -43,6 +43,15 @@ WSL2 = Windows'un içinde gerçek bir Ubuntu. Ayrı bilgisayar ya da çift boot 
 4. Açılışta Ubuntu penceresi kendiliğinden açılır (açılmazsa Başlat → **Ubuntu 24.04**). Biraz bekler, sonra:
    - `Enter new UNIX username:` → küçük harf, boşluksuz bir ad (ör. `ryu`)
    - `New password:` → şifre. **Yazarken ekranda hiçbir şey görünmez, normal.** Bu şifreyi unutma, `sudo` her seferinde soracak.
+5. Ubuntu penceresinde sürümü kontrol et:
+   ```bash
+   lsb_release -a
+   ```
+   `Release: 24.04` görmelisin. Başka bir sürüm (ör. `26.04`) görüyorsan bilgisayarında zaten başka bir Ubuntu vardı ve sen onu açtın; ROS 2 Jazzy orada **kurulmaz**. PowerShell'de 24.04'ü varsayılan yap:
+   ```powershell
+   wsl --set-default Ubuntu-24.04
+   ```
+   Bundan sonra Ubuntu'yu hep Başlat → **Ubuntu 24.04**'ten aç.
 
 Takılırsan:
 - `Virtualization is not enabled` / `0x80370102` hatası → BIOS'ta sanallaştırma kapalı. BIOS'a gir (açılışta genelde F2 / Del), **Intel VT-x** ya da **AMD SVM** seçeneğini **Enabled** yap.
