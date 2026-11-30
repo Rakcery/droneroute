@@ -8,6 +8,14 @@
 
 VS Code'da DroneRoute klasörünü aç → üst menü **Terminal → New Terminal**:
 
+Önce testin ihtiyaç duyduğu kütüphaneleri kur (bir kere yeterli):
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Sonda `Successfully installed` ya da `Requirement already satisfied` görmelisin. Sonra testi çalıştır:
+
 ```powershell
 python tests/test_ros_split.py
 ```
