@@ -160,3 +160,7 @@ ros2 launch droneroute droneroute.launch.py tahmin:=false
 | Pencere açılmıyor, `ekran yok` uyarısı | PowerShell'de `wsl --update`, sonra `wsl --shutdown`, Ubuntu'yu tekrar aç |
 | `ls DroneRoute` boş / bulunamadı | Klasör yolu farklı. Windows'ta klasöre sağ tık → Yolu kopyala; `C:\a\b` → `/mnt/c/a/b` olarak `ln -sfn` ile tekrar bağla |
 | Webcam açılmıyor | WSL2 USB kamerayı görmüyor; ROS'ta sim ya da `kaynak:=video` kullan |
+| `Unable to locate package ros-jazzy-...` | Ubuntu 24.04 değil. `lsb_release -a` ile bak; 26.04 ise `wsl --install -d Ubuntu-24.04`, sonra `wsl --set-default Ubuntu-24.04` (Ubuntu'yu kur, adım 5) |
+| `ModuleNotFoundError: No module named 'pygame'` | Aşama A'daki kütüphaneler kurulmamış: `python -m pip install -r requirements.txt` |
+| Ubuntu'da `wsl: command not found` | `wsl` bir Windows komutu; Ubuntu penceresinde değil, PowerShell'de çalıştır |
+| Yeni terminalde `ros2: command not found` | ROS terminale tanıtılmamış: `echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc`, sonra `source ~/.bashrc` |
