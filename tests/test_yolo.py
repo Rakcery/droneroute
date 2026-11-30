@@ -223,6 +223,22 @@ assert abs(b[0] - 440) < 1e-6 and abs(b[1] - 308) < 1e-6 and abs(b[2] - 528) < 1
 assert yd.tam_kare is None, "büyük kare bir kere kullanılmalı"
 print("parcali tahmin + buyuk kare: kaplama, kopya eleme ve olcekleme dogru")
 
+# 4.6) Sözlük: motosiklet ve bisiklet araç sayılır; eski sözlüklü model "güncel değil" diye yakalanır
+assert Y.NAME2CLASS["motorcycle"] == "arac" and Y.NAME2CLASS["bicycle"] == "arac"
+
+
+class _SozlukModel:
+    """Sadece names taşıyan sahte model."""
+    def __init__(self, adlar):
+        self.names = dict(enumerate(adlar))
+
+
+guncel = [p for v in Y.CLASSES.values() for p in v["prompts"]]
+assert Y.sozluk_guncel(_SozlukModel(guncel)), "güncel sözlük tanınmadı"
+assert not Y.sozluk_guncel(_SozlukModel([p for p in guncel if p not in ("motorcycle", "bicycle")])), \
+    "eski (iki tekersiz) model güncel sanıldı: yeniden hazırlanmaz"
+print("sozluk: motorcycle/bicycle -> arac, eski model yakalaniyor")
+
 # 5) Gerçek model (isteğe bağlı)
 try:
     import ultralytics
