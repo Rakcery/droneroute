@@ -8,6 +8,14 @@
 
 VS Code'da DroneRoute klasörünü aç → üst menü **Terminal → New Terminal**:
 
+Önce testin ihtiyaç duyduğu kütüphaneleri kur (bir kere yeterli):
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Sonda `Successfully installed` ya da `Requirement already satisfied` görmelisin. Sonra testi çalıştır:
+
 ```powershell
 python tests/test_ros_split.py
 ```
@@ -35,6 +43,15 @@ WSL2 = Windows'un içinde gerçek bir Ubuntu. Ayrı bilgisayar ya da çift boot 
 4. Açılışta Ubuntu penceresi kendiliğinden açılır (açılmazsa Başlat → **Ubuntu 24.04**). Biraz bekler, sonra:
    - `Enter new UNIX username:` → küçük harf, boşluksuz bir ad (ör. `ryu`)
    - `New password:` → şifre. **Yazarken ekranda hiçbir şey görünmez, normal.** Bu şifreyi unutma, `sudo` her seferinde soracak.
+5. Ubuntu penceresinde sürümü kontrol et:
+   ```bash
+   lsb_release -a
+   ```
+   `Release: 24.04` görmelisin. Başka bir sürüm (ör. `26.04`) görüyorsan bilgisayarında zaten başka bir Ubuntu vardı ve sen onu açtın; ROS 2 Jazzy orada **kurulmaz**. PowerShell'de 24.04'ü varsayılan yap:
+   ```powershell
+   wsl --set-default Ubuntu-24.04
+   ```
+   Bundan sonra Ubuntu'yu hep Başlat → **Ubuntu 24.04**'ten aç.
 
 Takılırsan:
 - `Virtualization is not enabled` / `0x80370102` hatası → BIOS'ta sanallaştırma kapalı. BIOS'a gir (açılışta genelde F2 / Del), **Intel VT-x** ya da **AMD SVM** seçeneğini **Enabled** yap.
@@ -58,7 +75,7 @@ sudo dpkg -i /tmp/ros2-apt-source.deb
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y ros-jazzy-ros-base ros-jazzy-rqt-image-view ros-jazzy-rviz2 python3-colcon-common-extensions python3-opencv python3-numpy
+sudo apt install -y ros-jazzy-ros-base ros-jazzy-rqt-image-view ros-jazzy-rviz2 ros-jazzy-turtlesim python3-colcon-common-extensions python3-opencv python3-numpy
 ```
 
 (Bu sonuncusu uzun sürer, birkaç yüz MB iniyor.)
@@ -73,9 +90,17 @@ Son komut bir yardım listesi basıyorsa ROS 2 kuruldu. ✅
 
 ### 3. Projeyi ROS'a tanıt (bir kere)
 
+Önce projenin Windows'taki yerini Ubuntu'nun anladığı yola çevir. Windows'ta proje klasörüne sağ tık → **Yolu kopyala**, sonra Ubuntu'da tek tırnakların arasına yapıştır:
+
+```bash
+wslpath 'C:\Users\<KULLANICI>\Desktop\droneroute'
+```
+
+Çıkan satır senin `<PROJE_YOLU>`'n (ör. `/mnt/c/Users/<KULLANICI>/Desktop/droneroute`). Aşağıda `<PROJE_YOLU>` yerine onu yaz:
+
 ```bash
 mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-ln -s /mnt/c/Users/steam/Desktop/Project/DroneRoute DroneRoute
+ln -s "<PROJE_YOLU>" DroneRoute
 ls DroneRoute
 ```
 
@@ -135,3 +160,7 @@ ros2 launch droneroute droneroute.launch.py tahmin:=false
 | Pencere açılmıyor, `ekran yok` uyarısı | PowerShell'de `wsl --update`, sonra `wsl --shutdown`, Ubuntu'yu tekrar aç |
 | `ls DroneRoute` boş / bulunamadı | Klasör yolu farklı. Windows'ta klasöre sağ tık → Yolu kopyala; `C:\a\b` → `/mnt/c/a/b` olarak `ln -sfn` ile tekrar bağla |
 | Webcam açılmıyor | WSL2 USB kamerayı görmüyor; ROS'ta sim ya da `kaynak:=video` kullan |
+| `Unable to locate package ros-jazzy-...` | Ubuntu 24.04 değil. `lsb_release -a` ile bak; 26.04 ise `wsl --install -d Ubuntu-24.04`, sonra `wsl --set-default Ubuntu-24.04` (Ubuntu'yu kur, adım 5) |
+| `ModuleNotFoundError: No module named 'pygame'` | Aşama A'daki kütüphaneler kurulmamış: `python -m pip install -r requirements.txt` |
+| Ubuntu'da `wsl: command not found` | `wsl` bir Windows komutu; Ubuntu penceresinde değil, PowerShell'de çalıştır |
+| Yeni terminalde `ros2: command not found` | ROS terminale tanıtılmamış: `echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc`, sonra `source ~/.bashrc` |
