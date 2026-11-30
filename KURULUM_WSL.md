@@ -73,9 +73,17 @@ Son komut bir yardım listesi basıyorsa ROS 2 kuruldu. ✅
 
 ### 3. Projeyi ROS'a tanıt (bir kere)
 
+Önce projenin Windows'taki yerini Ubuntu'nun anladığı yola çevir. Windows'ta proje klasörüne sağ tık → **Yolu kopyala**, sonra Ubuntu'da tek tırnakların arasına yapıştır:
+
+```bash
+wslpath 'C:\Users\<KULLANICI>\Desktop\droneroute'
+```
+
+Çıkan satır senin `<PROJE_YOLU>`'n (ör. `/mnt/c/Users/<KULLANICI>/Desktop/droneroute`). Aşağıda `<PROJE_YOLU>` yerine onu yaz:
+
 ```bash
 mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-ln -s /mnt/c/Users/steam/Desktop/Project/DroneRoute DroneRoute
+ln -s "<PROJE_YOLU>" DroneRoute
 ls DroneRoute
 ```
 
