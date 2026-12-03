@@ -144,6 +144,81 @@ Karşılaştırma (kamyonun drone'u ezdiğini görürsün):
 ros2 launch droneroute droneroute.launch.py tahmin:=false
 ```
 
+### 5. PX4 + Gazebo (simülasyonla çalışanlar için, K-2)
+
+Sürümler **sabit**, başkasını kurma. Topic adları PX4 sürümüyle değişiyor (Sözleşme S-4, v1.2):
+
+| Parça | Sürüm |
+|---|---|
+| PX4-Autopilot | `v1.18.0` |
+| px4_msgs | `v1.18.0` (PX4 ile **aynı** olmalı) |
+| Micro XRCE-DDS Agent | `v2.4.3` |
+| Gazebo | Harmonic (gz-sim 8, PX4'ün kurulum betiği kurar) |
+
+İhtiyaç: C:'de en az 30 GB boş yer. İlk derleme 5-15 dk, indirmeler daha uzun sürebilir.
+
+**PX4'ü indir ve bağımlılıklarını kur** (bir kere):
+
+```bash
+cd ~
+git clone -b v1.18.0 --recursive https://github.com/PX4/PX4-Autopilot.git
+bash ./PX4-Autopilot/Tools/setup/ubuntu.sh
+```
+
+Betik bitince Ubuntu penceresini kapatıp yeniden aç.
+
+**İlk uçuş:**
+
+```bash
+cd ~/PX4-Autopilot && make px4_sitl gz_x500
+```
+
+Gazebo penceresi açılır, terminalde `pxh>` çıkar. `pxh>` istemine:
+
+```
+ver all
+param set NAV_DLL_ACT 0
+commander takeoff
+commander land
+```
+
+- `ver all` → `PX4 version: Release 1.18.0` görmelisin.
+- `NAV_DLL_ACT 0`: yer istasyonu (QGroundControl) olmadan kalkışa izin verir. **Yalnızca simülasyon içindir.** Bir kere yapmak yeter, ayar kaydedilir (`make distclean` silerse tekrarla).
+- Kapatırken pencereyi çarpıdan kapatma, **Ctrl+C**'ye bas. Yoksa Gazebo arkada çalışmaya devam eder.
+
+**PX4 ↔ ROS 2 köprüsü (ajan)** (bir kere):
+
+```bash
+cd ~
+git clone -b v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+cd Micro-XRCE-DDS-Agent && mkdir build && cd build
+cmake .. && make
+sudo make install && sudo ldconfig /usr/local/lib/
+```
+
+**PX4 mesajlarının ROS 2 tanımları (px4_msgs)** (bir kere; adım 3'teki `~/ros2_ws` gerekli):
+
+```bash
+cd ~/ros2_ws/src
+git clone -b v1.18.0 https://github.com/PX4/px4_msgs.git
+cd ~/ros2_ws && colcon build --packages-select px4_msgs
+source ~/ros2_ws/install/setup.bash
+```
+
+**Test (3 Ubuntu penceresi, hepsi açık kalır):**
+
+```bash
+cd ~/PX4-Autopilot && make px4_sitl gz_x500        # pencere 1: simülasyon
+```
+```bash
+MicroXRCEAgent udp4 -p 8888                        # pencere 2: köprü
+```
+```bash
+ros2 topic list -t | grep vehicle_status           # pencere 3: ROS 2
+```
+
+Pencere 3'te `/fmu/out/vehicle_status_v4 [px4_msgs/msg/VehicleStatus]` görmelisin.
+
 ---
 
 ## Sonra ne değişirse
@@ -164,3 +239,8 @@ ros2 launch droneroute droneroute.launch.py tahmin:=false
 | `ModuleNotFoundError: No module named 'pygame'` | Aşama A'daki kütüphaneler kurulmamış: `python -m pip install -r requirements.txt` |
 | Ubuntu'da `wsl: command not found` | `wsl` bir Windows komutu; Ubuntu penceresinde değil, PowerShell'de çalıştır |
 | Yeni terminalde `ros2: command not found` | ROS terminale tanıtılmamış: `echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc`, sonra `source ~/.bashrc` |
+| `gazebo already running`, Gazebo penceresi açılmıyor | Önceki Gazebo arkada kalmış: Ctrl+C, `pkill -f "gz sim"`, sonra `make px4_sitl gz_x500` |
+| `Arming denied: Resolve system health failures first` | `pxh>`'de `commander check` ile eksik maddeye bak. `No connection to the GCS` ise `param set NAV_DLL_ACT 0` (yalnızca simülasyon) |
+| `The message type 'px4_msgs/msg/...' is invalid` | px4_msgs derlenmemiş ya da tanıtılmamış: adım 5'teki `colcon build`, sonra `source ~/ros2_ws/install/setup.bash` |
+| `ros2 topic list`'te `/fmu/...` yok | Köprü kapalı: ayrı pencerede `MicroXRCEAgent udp4 -p 8888` |
+| `/fmu/in/vehicle_command_v1` gibi başka adlar görünüyor | PX4 ya da px4_msgs sabit sürümde değil: `ver all` ve `git describe --tags` ile bak, ikisi de `v1.18.0` olmalı |
