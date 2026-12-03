@@ -90,6 +90,20 @@ Sahte veri: `sahte_veri.SahteTakip` (aynı üç metot), `sahte_veri.sahte_ucus_r
 | Kamera, v1 | Gazebo'da **sabit gözlem kamerası**: kalkış noktasına göre (37, 1, 46) m'de, tam aşağı bakar, 880×616 piksel, yatay görüş açısı 82°. Görüntüsü 80 m × 56 m = 40 × 28 hücre × 2 m. Izgara dünyaya sabit, bugünkü kodla aynı varsayım |
 | Kamera, v2 | Hafta 9-10 (E-5 ile): drone'un altındaki eğik kamera + hafızalı dünya haritası. Ayrıntısı Sözleşme v2'de yazılacak |
 
+**v1.2 (Kerem, K-2; ekleme, geriye uyumlu): PX4 sürümü ve topic adları.** PX4 **v1.18.0** etiketine sabitlendi, `px4_msgs` da aynı etikette (`v1.18.0`). Aşağıdaki adlar bu sürümde `ros2 topic list -t` ile doğrulandı. QoS: hepsi best effort.
+
+| Yön | Topic | Tür | Ne için |
+|---|---|---|---|
+| px4_bridge → PX4 | `/fmu/in/offboard_control_mode` | `px4_msgs/msg/OffboardControlMode` | Kalp atışı, ≥ 2 Hz (biz 20 Hz) |
+| px4_bridge → PX4 | `/fmu/in/trajectory_setpoint` | `px4_msgs/msg/TrajectorySetpoint` | Hedef nokta (NED) |
+| px4_bridge → PX4 | `/fmu/in/vehicle_command` | `px4_msgs/msg/VehicleCommand` | Arm, offboard, iniş |
+| PX4 → px4_bridge | `/fmu/out/vehicle_odometry` | `px4_msgs/msg/VehicleOdometry` | Konum, hız (NED) → `/px4/pose` |
+| PX4 → px4_bridge | `/fmu/out/vehicle_local_position_v1` | `px4_msgs/msg/VehicleLocalPosition` | Yerel konum |
+| PX4 → px4_bridge | `/fmu/out/vehicle_status_v4` | `px4_msgs/msg/VehicleStatus` | Arm durumu, uçuş modu |
+| PX4 → px4_bridge | `/fmu/out/vehicle_command_ack_v1` | `px4_msgs/msg/VehicleCommandAck` | Komut kabul edildi mi |
+
+Sondaki `_vN` eki PX4'teki mesaj sürümüdür ve PX4 sürümüyle değişir (ör. PX4 `main` dalında `vehicle_command_v1`, `vehicle_status_v5`). Adı ezberden ya da internetteki örnekten yazma. PX4 sürümü değişirse adları `ros2 topic list -t` ile yeniden al ve bu tabloyu PR ile güncelle (`sozlesme` etiketi).
+
 Sahte veri: `sahte_veri.sahte_konum(t)` (ENU), `sahte_veri.enu_to_ned / ned_to_enu` (referans formül; gerçeği `codec.py`'de, K-4).
 
 ## S-5 · Etiketli görüntü verisi (Kerem ↔ Yağmur) · YENİ
