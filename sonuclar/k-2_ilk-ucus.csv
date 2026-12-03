@@ -1,0 +1,5 @@
+kart,deney,yontem,sahne,metrik,deger,birim
+K-2,odometri_hizi,px4_v1.18.0_sitl_x500,default,ortalama_hiz,100.0,Hz
+K-2,odometri_hizi,px4_v1.18.0_sitl_x500,default,en_uzun_aralik,0.014,s
+K-2,kalk_bekle_in,px4_v1.18.0_sitl_x500,default,tirmanma_suresi_5m,7.79,s
+K-2,kalk_bekle_in,px4_v1.18.0_sitl_x500,default,bekleme_suresi,9.989,s
