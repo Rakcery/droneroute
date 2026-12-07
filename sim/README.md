@@ -1,21 +1,27 @@
-# sim: PX4 + Gazebo simülasyonu (K-2)
+# sim: PX4 + Gazebo simülasyonu (K-2, K-3)
 
 **Yalnızca simülasyon (SITL).** Buradaki hiçbir şey gerçek bir drone'a bağlanmak için değildir. Gerçek uçuş konusu Lider'in L-9 araştırmasıdır (SHGM kuralları, danışman onayı).
 
-Kurulum: [KURULUM_WSL.md](../KURULUM_WSL.md) adım 5. Sürümler sabit: PX4 `v1.18.0`, px4_msgs `v1.18.0`, Micro XRCE-DDS Agent `v2.4.3`, Gazebo Harmonic.
+Kurulum: [KURULUM_WSL.md](../KURULUM_WSL.md) adım 5 ve 6. Sürümler sabit: PX4 `v1.18.0`, px4_msgs `v1.18.0`, Micro XRCE-DDS Agent `v2.4.3`, Gazebo Harmonic.
+
+PX4'ü hep `px4sim` ile başlat (adım 5): ROS kütüphaneleri olmadan, takip kamerası kapalı, `santiye` dünyasıyla. `px4sim default` boş dünyayı açar.
 
 ## Dosyalar
 
 | Dosya | Ne yapar |
 |---|---|
-| `scripts/kalk_bekle_in.py` | ROS 2 düğümü: 1 s setpoint ısınması → offboard + arm → 5 m'ye tırman → varınca 10 s bekle → in |
+| `scripts/kalk_bekle_in.py` | K-2. ROS 2 düğümü: 1 s setpoint ısınması → offboard + arm → 5 m'ye tırman → varınca 10 s bekle → in |
+| `worlds/santiye.sdf` | K-3. Şantiye dünyası: bina, depo, ağaç, kamyon, vinç, insan, bisiklet + sabit gözlem kamerası (S-4 kamera v1) |
+| `../launch/gazebo.launch.py` | K-3. Köprü (kamera + saat) + algılama + planlama + görsel, Gazebo saatiyle |
+
+# K-2: kalk, bekle, in
 
 ## Çalıştır
 
 Her biri ayrı Ubuntu 24.04 penceresinde, hepsi açık kalır:
 
 ```bash
-cd ~/PX4-Autopilot && make px4_sitl gz_x500        # 1: simülasyon (pxh> gelene kadar bekle)
+px4sim default                                     # 1: simülasyon (pxh> gelene kadar bekle)
 ```
 ```bash
 MicroXRCEAgent udp4 -p 8888                        # 2: PX4 <-> ROS 2 köprüsü
@@ -72,3 +78,69 @@ Adlar PX4 sürümüyle değişir. Sürüm değişirse `ros2 topic list -t` ile y
 ## Ölçümler
 
 `sonuclar/k-2_ilk-ucus.csv` (S-6): odometri hızı, tırmanma süresi, bekleme süresi.
+
+# K-3: şantiye dünyası ve gözlem kamerası
+
+## Çalıştır
+
+```bash
+px4sim                                             # 1: PX4 + Gazebo, santiye dünyası
+```
+```bash
+ros2 launch droneroute gazebo.launch.py            # 2: köprü + algılama + planlama + görsel
+```
+
+Pencere 2'de görsel açılır: Gazebo kamerasının görüntüsü üstünde engeller (kırmızı), güvenlik payı (turuncu), hareketli engel tahmini (mor) ve rota. Ayarlar: `yontem` (varsayılan `kenar`), `hucre_m` (2.0), `tahmin`, `uc_boyut`, `pay`, `goster`.
+
+Kamera görüntüsünü Gazebo'da görmek için: sağ üst ⋮ → `Image Display` → `/santiye/kamera`.
+
+## Gözlem kamerası (S-4 kamera v1)
+
+| Ayar | Değer |
+|---|---|
+| Konum | kalkış noktasına göre (37, 1, 46) m. Kalkış = Gazebo orijini |
+| Yön | tam aşağı; görüntünün üstü kuzey, sağı doğu (`pose` açıları 0, 1.5708, 1.5708) |
+| Görüntü | 880 × 616 piksel, `rgb8`, Gazebo'da saniyede 30 kare |
+| Yatay görüş açısı | 82° (1.431 rad) → yerde 80 m × 56 m = 40 × 28 hücre × 2 m |
+| Topic | Gazebo: `/santiye/kamera` → ROS 2: `/camera/image_raw` |
+
+## Dünyadaki nesneler
+
+Koordinatlar Gazebo'da, metre (x doğu, y kuzey, z yukarı; `pose` kutunun merkezi). Izgara x −3…77, y −27…29. K-5'teki çarpma sayacı bu sayıların aynısını kullanır: dünyayı değiştiren aynı PR'da bu tabloyu da değiştirir.
+
+| Ad | Şekil | Merkez / yol | Boyut | Çarpışma |
+|---|---|---|---|---|
+| `bina_1` | kutu | (15, 8, 10) | 8 × 6 × 20 | var |
+| `depo_1` | kutu | (45, −15, 1.5) | 12 × 8 × 3 | var |
+| `agac_1` | silindir | (28, −10, 4) | yarıçap 2, boy 8 | var |
+| `vinc_kule` | kutu | (30, 5, 12.5) | 2 × 2 × 25 | var |
+| `vinc_kol` | kutu, oyuncu | (30, 5, 24.5) etrafında döner, 40 s'de bir tur | 20 × 1 × 1, dönme noktasından 10 m ileride | yok |
+| `kamyon_1` | kutu, oyuncu | x = 60, y 25 ↔ −23, 12 s tek yön (4 m/s) | 8 × 3 × 4 | yok |
+| `insan_1` | yürüyen insan | y = −20, x 5 ↔ 20, 12 s tek yön (1,25 m/s) | | yok |
+| `bisiklet_1` | bisiklet | x = 70, y 20 ↔ −20, 8 s tek yön (5 m/s) | | yok |
+
+Oyuncuların (`<actor>`) Gazebo'da çarpışması yok; konumları sadece zamana bağlı olduğu için K-5'te aynı duraklardan hesaplanır.
+
+## Bilinen kısıtlar
+
+- **Perspektif:** Yüksek nesnelerin tepesi görüntüde merkezden dışa kayar (20 m'lik bina 1,8 kat, 24 m'deki vinç kolu 2,1 kat). Izgarada yerinden geniş ve kaymış görünürler. Düzeltmesi kamera v2'nin işi (S-4, Hafta 9-10).
+- **Derinlik yok:** Kamera boy vermediği için her engel "boyu bilinmiyor = sonsuz" (S-0 güvenli taraf). 3D planlayıcı alçak deponun üstünden de geçmez.
+- **Gölgeler kapalı:** Algı gölgeyi engel sanıyordu. Gerçek kamerada gölge olacak; bu bir kolaylık, çözüm değil.
+- **Kenar yöntemi:** Vinç kolu, açık gri depo ve kamyon maskede çoğunlukla dış çizgi olarak çıkıyor, içleri dolmuyor. Yağmur'a iletildi.
+- **Hız:** Kamera render'ı işlemcide yapıldığı için simülasyon gerçek zamandan yavaş akar (WSL). Bütün node'lar Gazebo saatini kullanır (`use_sim_time`).
+- **Motosiklet yok:** Gazebo Fuel'de motosiklet modeli bulunmuyor. Y-4 için motosiklet görüntüleri açık veri setlerinden tamamlanmalı.
+
+## Model kaynakları ve lisanslar
+
+| Model | Kaynak | Lisans |
+|---|---|---|
+| Yürüyen insan | Gazebo Fuel, `Mingfei/actor` (`walk.dae`) | CC BY 4.0 |
+| Bisiklet | Gazebo Fuel, `athackst/bicycle` | CC BY 4.0 |
+
+CC BY 4.0: kullanırken kaynağı belirtmek zorunlu. Bu görüntülerden üretilen veri setinin `veri/README.md` kaynak listesine de girmeli (S-5).
+
+## Ölçümler
+
+`sonuclar/k-3_santiye.csv` (S-6): algılama hızı, en uzun aralık, simülasyon hızı (RTF).
+
+Kamera Gazebo saatinde saniyede 30 kare üretir; gerçek saatte bu 30 × RTF eder (RTF 0,76 iken ~23). Algılama da ~23 Hz ölçüldü, yani her kare işleniyor. `ros2 topic hz /camera/image_raw` daha düşük gösterir: büyük görüntüleri ölçen komut kendisi yetişemiyor. Hızı küçük mesajdan (`/obstacles/grid`) ölç.

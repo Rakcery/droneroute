@@ -1,0 +1,4 @@
+kart,deney,yontem,sahne,metrik,deger,birim
+K-3,kamera_zinciri,px4_v1.18.0_gz_harmonic_kamera_v1,santiye,algilama_hizi,22.8,Hz
+K-3,kamera_zinciri,px4_v1.18.0_gz_harmonic_kamera_v1,santiye,en_uzun_aralik,0.089,s
+K-3,kamera_zinciri,px4_v1.18.0_gz_harmonic_kamera_v1,santiye,simulasyon_hizi_rtf,0.76,oran
