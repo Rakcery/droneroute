@@ -129,5 +129,57 @@
         </visual>
       </link>
     </model>
+        <actor name="kamyon_1">                                  <!-- hareketli kamyon -->
+      <link name="govde">
+        <visual name="v">                                    <!-- 8 m uzun, 3 m geniş, 4 m yüksek -->
+          <geometry><box><size>8 3 4</size></box></geometry>
+          <material><ambient>0.9 0.7 0.1 1</ambient><diffuse>0.9 0.7 0.1 1</diffuse></material>
+        </visual>
+      </link>
+      <script>
+        <loop>true</loop>                                    <!-- bitince baştan başla -->
+        <auto_start>true</auto_start>                        <!-- simülasyon açılınca başla -->
+        <trajectory id="0" type="kamyon">
+          <waypoint><time>0</time><pose>60 25 2 0 0 -1.5708</pose></waypoint>    <!-- kuzeyde, güneye bakıyor -->
+          <waypoint><time>12</time><pose>60 -23 2 0 0 -1.5708</pose></waypoint>  <!-- güneye vardı -->
+          <waypoint><time>13</time><pose>60 -23 2 0 0 1.5708</pose></waypoint>   <!-- 1 s'de geri döndü -->
+          <waypoint><time>25</time><pose>60 25 2 0 0 1.5708</pose></waypoint>    <!-- kuzeye geri geldi -->
+          <waypoint><time>26</time><pose>60 25 2 0 0 -1.5708</pose></waypoint>   <!-- tekrar güneye döndü -->
+        </trajectory>
+      </script>
+    </actor>
+    <model name="vinc_kule">                           <!-- vincin kulesi -->
+      <static>true</static>                            <!-- yerinden oynamaz -->
+      <pose>30 5 12.5 0 0 0</pose>                     <!-- 25 m boyun yarısı: z = 12.5 -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><box><size>2 2 25</size></box></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><box><size>2 2 25</size></box></geometry>
+          <material><ambient>0.9 0.5 0.1 1</ambient><diffuse>0.9 0.5 0.1 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <actor name="vinc_kol">                                  <!-- kulenin etrafında dönen kol -->
+      <link name="kol">
+        <pose>10 0 0 0 0 0</pose>                            <!-- kol, dönme noktasından 10 m ileride -->
+        <visual name="v">                                    <!-- 20 m uzun, 1 m geniş, 1 m kalın -->
+          <geometry><box><size>20 1 1</size></box></geometry>
+          <material><ambient>0.9 0.5 0.1 1</ambient><diffuse>0.9 0.5 0.1 1</diffuse></material>
+        </visual>
+      </link>
+      <script>
+        <loop>true</loop>
+        <auto_start>true</auto_start>
+        <trajectory id="0" type="kol">                       <!-- 40 s'de bir tam tur, saat yönünün tersine -->
+          <waypoint><time>0</time><pose>30 5 24.5 0 0 0</pose></waypoint>
+          <waypoint><time>10</time><pose>30 5 24.5 0 0 1.5708</pose></waypoint>
+          <waypoint><time>20</time><pose>30 5 24.5 0 0 3.1416</pose></waypoint>
+          <waypoint><time>30</time><pose>30 5 24.5 0 0 4.7124</pose></waypoint>
+          <waypoint><time>40</time><pose>30 5 24.5 0 0 6.2832</pose></waypoint>
+        </trajectory>
+      </script>
+    </actor>
   </world>
 </sdf>
