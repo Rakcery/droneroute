@@ -90,5 +90,44 @@
       <longitude_deg> 8.546163739800146</longitude_deg>
       <elevation>0</elevation>
     </spherical_coordinates>
+        <model name="bina_1">                              <!-- bir bina -->
+      <static>true</static>                            <!-- yerinden oynamaz, fizik onu itmez -->
+      <pose>15 8 10 0 0 0</pose>                     <!-- merkez x y z (m), dönüş (rad) -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><box><size>8 6 20</size></box></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><box><size>8 6 20</size></box></geometry>
+          <material><ambient>0.6 0.3 0.2 1</ambient><diffuse>0.6 0.3 0.2 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+        <model name="depo_1">                              <!-- alçak depo -->
+      <static>true</static>                            <!-- yerinden oynamaz -->
+      <pose>45 -15 1.5 0 0 0</pose>                   <!-- merkez x y z (m) -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><box><size>12 8 3</size></box></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><box><size>12 8 3</size></box></geometry>
+          <material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+        <model name="agac_1">                              <!-- ağaç: kuşbakışı yeşil daire -->
+      <static>true</static>                            <!-- yerinden oynamaz -->
+      <pose>28 -10 4 0 0 0</pose>                      <!-- 8 m boyun yarısı: z = 4 -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><cylinder><radius>2</radius><length>8</length></cylinder></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><cylinder><radius>2</radius><length>8</length></cylinder></geometry>
+          <material><ambient>0.2 0.5 0.2 1</ambient><diffuse>0.2 0.5 0.2 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
   </world>
 </sdf>
