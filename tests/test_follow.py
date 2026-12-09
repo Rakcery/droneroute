@@ -77,12 +77,39 @@ def uc(rota, grid, lookahead):
     return pp.done, adim, max(sapmalar, default=0.0), ort, carpma, 1000 * sure / (adim + 1)
 
 
+def uc_yeniden(rota, grid, anlik_hiz):
+    """Köprü gibi: her adımda rota drone'un konumundan yeniden kurulup set_path ile verilir (S-3, 20 Hz).
+    anlik_hiz True: ilk nokta = drone'un anlık hızı (speed_profile v0). False: eski hal, ilk nokta hep 0.
+    -> (vardı mı, uçuş süresi s, çarpma adımı)"""
+    geo = [w[:3] for w in rota]               # rotanın geometrisi (hızsız)
+    iz = PurePursuit()                        # sadece "drone rotanın neresinde" bilgisi için
+    iz.set_path(rota)
+    pp = PurePursuit()                        # köprünün kullandığı takipçi
+    pos, v, carpma = list(geo[0]), 0.0, 0     # drone kalkışta, duruyor
+    for adim in range(MAX_ADIM):              # her 0,05 s
+        iz.ileri_nokta(pos)                   # drone hangi parçada (iz.i)
+        bas = iz.golge[:3]                    # drone'un rotadaki gölgesi: yeni plan buradan başlar
+        kalan = [bas] + [q for q in geo[iz.i + 1:] if math.dist(q, bas) > 0.2]  # dibindeki noktayı atla (yapay keskin viraj olmasın)
+        pp.set_path(speed_profile(kalan, v if anlik_hiz else 0.0))   # her karede yeni rota
+        hedef = pp.target(pos)                # nereye, ne hızla
+        if pp.done:                           # vardı
+            return True, adim * DT, carpma
+        v = hedef[3]                          # basit drone: komut hızına hemen çıkar
+        d = math.dist(pos, hedef[:3])         # havuca uzaklık
+        s = min(d, v * DT)                    # bu adımda gidilecek yol
+        if d > 0:
+            pos = [pos[k] + (hedef[k] - pos[k]) * s / d for k in range(3)]
+        carpma += duvarda_mi(pos, grid)       # gerçek engele girdi mi
+    return False, MAX_ADIM * DT, carpma
+
+
 # ---------------- 1) elle kontroller ----------------
 pp = PurePursuit()                            # varsayılan lookahead
 assert pp.lookahead == 2.0 and pp.target((0, 0, 5)) is None   # rota yok -> None
 pp.set_path([(0.0, 0.0, 5.0, 0.0), (5.0, 0.0, 5.0, 3.0), (10.0, 0.0, 5.0, 0.0)])   # 10 m düz rota
 assert pp.target((0, 0, 5)) == (0.5, 0.0, 5.0, 0.3)   # kalkışta: yavaş, havuç yakın (L_MIN), en düşük hız
-assert pp.target((5, 0, 5)) == (7.0, 0.0, 5.0, 3.0)   # ortada: tam hız, havuç tam lookahead ileride
+h = pp.target((5, 0, 5))                      # ortada
+assert h[:3] == (7.0, 0.0, 5.0) and abs(h[3] - 2.91) < 1e-9   # havuç tam lookahead ileride, hız bir adım (0,15 m) sonrakinin: 2,91
 assert pp.target((9.9, 0, 5)) == (10.0, 0.0, 5.0, 0.0) and pp.done   # hedefte: dur, vardı
 assert PurePursuit(lookahead=3.5).lookahead == 3.5    # lookahead ayarlanabilir
 print("elle kontroller: 5/5")
@@ -113,6 +140,24 @@ for la in LOOKAHEADS:                         # her ileri bakış için
         assert carp == 0                      # çarpma = 0
         assert mx < MARGIN * RES              # sapma güvenlik payından küçük
     assert ms < 5.0                           # 20 Hz'e (50 ms) rahat yetişiyor
+
+# ---------------- 3) her karede yeniden planlama (Kerem'in Gazebo bulgusu) ----------------
+YENIDEN = 20                                  # ilk 20 harita yeter (eski hal çok yavaş uçuyor)
+tek = sum(uc(r, g, LOOKAHEAD)[1] for r, g in rotalar[:YENIDEN]) * DT / YENIDEN   # rota bir kez verildi
+for anlik, ad in ((False, "yeniden_v0_sifir"), (True, "yeniden_v0_anlik")):
+    sonuc = [uc_yeniden(r, g, anlik) for r, g in rotalar[:YENIDEN]]
+    vardi = sum(s[0] for s in sonuc)          # kaç tanesi vardı
+    sn = sum(s[1] for s in sonuc) / YENIDEN   # ortalama uçuş süresi (s)
+    carp = sum(s[2] for s in sonuc)           # gerçek engelde geçen toplam adım
+    print(f"her karede yeniden plan, ilk hiz {'anlik' if anlik else '0'}: vardi={vardi}/{YENIDEN} "
+          f"ucus={sn:.1f} s (tek seferlik rota {tek:.1f} s), carpma={carp}")
+    for metrik, deger, birim in (("ucus_suresi", sn, "s"), ("carpma", carp, "adim")):
+        satirlar.append(dict(kart="E-4", deney="yeniden_plan", yontem=ad, sahne=f"{YENIDEN}_rastgele",
+                             metrik=metrik, deger=round(deger, 4), birim=birim))
+    if anlik:                                 # düzeltme: tek seferlik rota kadar hızlı ve güvenli
+        assert vardi == YENIDEN and carp == 0 and sn < 1.1 * tek
+satirlar.append(dict(kart="E-4", deney="yeniden_plan", yontem="tek_seferlik", sahne=f"{YENIDEN}_rastgele",
+                     metrik="ucus_suresi", deger=round(tek, 4), birim="s"))
 KOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")   # proje kökü
 sonuc_yaz(os.path.join(KOK, "sonuclar", "e-4_takip.csv"), satirlar)    # S-6: tablo
 print("olcum yazildi: sonuclar/e-4_takip.csv")

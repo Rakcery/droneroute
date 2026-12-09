@@ -127,15 +127,17 @@ def viraj_hizi(a, b, c):
     r = ab * bc * ca / (4 * alan)                                    # 3 noktadan geçen dairenin yarıçapı
     return min(V_MAX, math.sqrt(A_YAN * r))                          # v²/r <= A_YAN  ->  v = √(A_YAN·r)
 
-def speed_profile(points):
-    """S-3: [(x, y, z)] metre -> [(x, y, z, v)] uçuş rotası. Virajda yavaş, ilk/son 0, ivme sınırlı."""
+def speed_profile(points, v0=0.0):
+    """S-3: [(x, y, z)] metre -> [(x, y, z, v)] uçuş rotası. Virajda yavaş, son 0, ivme sınırlı.
+    v0: ilk noktanın hızı (m/s). Kalkışta 0; yeniden planlamada drone'un anlık hızı (yoksa her planda sıfırdan hızlanır)."""
     n = len(points)                                                  # nokta sayısı
     if n == 0:                                                       # rota yoksa
         return []                                                    # boş liste
     v = [V_MAX] * n                                                  # başta her yerde tam hız varsay
     for i in range(1, n - 1):                                        # aradaki her nokta için
         v[i] = viraj_hizi(points[i - 1], points[i], points[i + 1])   # viraj ne kadar keskinse o kadar yavaş
-    v[0] = v[-1] = 0.0                                               # kalkışta ve varışta dur
+    v[0] = min(v0, V_MAX)                                            # başlangıç: kalkışta 0, yeniden planlamada anlık hız
+    v[-1] = 0.0                                                      # varışta dur
     for i in range(1, n):                                            # baştan sona: hızlanma sınırı
         d = math.dist(points[i - 1], points[i])                      # iki nokta arası (metre)
         v[i] = min(v[i], math.sqrt(v[i - 1] ** 2 + 2 * A_MAX * d))   # v² = v0² + 2ad'den hızlı olamaz
