@@ -167,10 +167,35 @@ bash ./PX4-Autopilot/Tools/setup/ubuntu.sh
 
 Betik bitince Ubuntu penceresini kapatıp yeniden aç.
 
+**NumPy'yi düzelt** (bir kere). PX4'ün betiği kullanıcı klasörüne (`~/.local`) NumPy 2 kuruyor; ROS'un OpenCV'si NumPy 1 ile derlendiği için ROS node'ları `import cv2`'de çöküyor. Kullanıcı klasöründeki kopyayı kaldır, sistemdeki (apt) kalsın:
+
+```bash
+python3 -m pip uninstall --break-system-packages numpy
+python3 -c "import numpy, cv2; print(numpy.__version__, cv2.__version__)"
+```
+
+Sonda `1.26.x 4.6.x` görmelisin. PX4'ün derlenmesi ve uçması NumPy 2'ye ihtiyaç duymuyor.
+
+**`px4sim` kısayolu** (bir kere). ROS'u tanıtan satır (`source /opt/ros/jazzy/setup.bash`) Gazebo'nun eski bir kopyasını öne alıyor (köprü paketi kurulunca); PX4 + Gazebo bununla açılmıyor. Bu kısayol PX4'ü ROS kütüphaneleri olmadan, takip kamerası kapalı ve istediğin dünyayla başlatır. Bloğun tamamını yapıştır:
+
+```bash
+cat >> ~/.bashrc << 'EOF'
+
+# PX4 + Gazebo'yu ROS kütüphaneleri olmadan başlat (K-3). Kullanım: px4sim  ya da  px4sim default
+px4sim() {
+  env -u LD_LIBRARY_PATH GZ_CONFIG_PATH=/usr/share/gz bash -c "cd ~/PX4-Autopilot && PX4_GZ_NO_FOLLOW=1 PX4_GZ_WORLD=${1:-santiye} make px4_sitl gz_x500"
+}
+EOF
+source ~/.bashrc
+type px4sim
+```
+
+`px4sim is a function` görmelisin. PX4'ü bundan sonra hep `px4sim` ile başlat.
+
 **İlk uçuş:**
 
 ```bash
-cd ~/PX4-Autopilot && make px4_sitl gz_x500
+px4sim default
 ```
 
 Gazebo penceresi açılır, terminalde `pxh>` çıkar. `pxh>` istemine:
@@ -208,7 +233,7 @@ source ~/ros2_ws/install/setup.bash
 **Test (3 Ubuntu penceresi, hepsi açık kalır):**
 
 ```bash
-cd ~/PX4-Autopilot && make px4_sitl gz_x500        # pencere 1: simülasyon
+px4sim default                                     # pencere 1: simülasyon
 ```
 ```bash
 MicroXRCEAgent udp4 -p 8888                        # pencere 2: köprü
@@ -218,6 +243,29 @@ ros2 topic list -t | grep vehicle_status           # pencere 3: ROS 2
 ```
 
 Pencere 3'te `/fmu/out/vehicle_status_v4 [px4_msgs/msg/VehicleStatus]` görmelisin.
+
+### 6. Şantiye dünyası ve kamera (K-3)
+
+**Gazebo ↔ ROS 2 köprüsü ve dünya** (bir kere). Dünya dosyası projede (`sim/worlds/santiye.sdf`); PX4 dünyaları kendi klasöründe aradığı için oraya kısayol konur. `<PROJE_YOLU>` adım 3'teki yol:
+
+```bash
+sudo apt install -y ros-jazzy-ros-gz-bridge
+ln -s <PROJE_YOLU>/sim/worlds/santiye.sdf ~/PX4-Autopilot/Tools/simulation/gz/worlds/santiye.sdf
+```
+
+**Test (3 Ubuntu penceresi, hepsi açık kalır):**
+
+```bash
+px4sim                                             # pencere 1: şantiye + PX4
+```
+```bash
+ros2 run ros_gz_bridge parameter_bridge "/santiye/kamera@sensor_msgs/msg/Image[gz.msgs.Image" --ros-args -r /santiye/kamera:=/camera/image_raw   # pencere 2
+```
+```bash
+ros2 topic hz /camera/image_raw                    # pencere 3
+```
+
+Pencere 1'de `Gazebo world is ready` ve `Ready for takeoff!`, Gazebo'da bina ve vinç görmelisin. Pencere 3'te `average rate` saniyede birkaç kare ile birkaç on kare arası (bilgisayara göre değişir).
 
 ---
 
@@ -239,7 +287,12 @@ Pencere 3'te `/fmu/out/vehicle_status_v4 [px4_msgs/msg/VehicleStatus]` görmelis
 | `ModuleNotFoundError: No module named 'pygame'` | Aşama A'daki kütüphaneler kurulmamış: `python -m pip install -r requirements.txt` |
 | Ubuntu'da `wsl: command not found` | `wsl` bir Windows komutu; Ubuntu penceresinde değil, PowerShell'de çalıştır |
 | Yeni terminalde `ros2: command not found` | ROS terminale tanıtılmamış: `echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc`, sonra `source ~/.bashrc` |
-| `gazebo already running`, Gazebo penceresi açılmıyor | Önceki Gazebo arkada kalmış: Ctrl+C, `pkill -f "gz sim"`, sonra `make px4_sitl gz_x500` |
+| `gazebo already running`, Gazebo penceresi açılmıyor | Önceki Gazebo arkada kalmış: Ctrl+C, `pkill -f "gz sim"`, sonra `px4sim` |
+| ROS node'u `numpy.core.multiarray failed to import` (`import cv2` satırında) | PX4 betiğinin kurduğu NumPy 2 öne geçmiş: adım 5'teki "NumPy'yi düzelt" |
+| `gz` yardım ekranı basıyor (`sim` komutu yok), PX4 `Waiting for Gazebo world...` diye bekliyor | PX4'ü `make` ile değil `px4sim` ile başlat (adım 5). Kısayol yoksa ekle |
+| `gz-transport-service: symbol lookup error` / `Version mismatch` | Aynı sebep: ROS'un Gazebo kütüphaneleri öne geçmiş. PX4'ü `px4sim` ile başlat |
+| Gazebo'da kamera drone'a kilitli, döndürülemiyor | PX4 takip kamerasını açmış: `px4sim` bunu kapatır (`PX4_GZ_NO_FOLLOW=1`) |
+| Gazebo'da şantiye yerine boş dünya açılıyor | Dünya adı verilmemiş ya da kısayol yok: `px4sim` (adım 6'daki `ln -s`'i kontrol et) |
 | `Arming denied: Resolve system health failures first` | `pxh>`'de `commander check` ile eksik maddeye bak. `No connection to the GCS` ise `param set NAV_DLL_ACT 0` (yalnızca simülasyon) |
 | `The message type 'px4_msgs/msg/...' is invalid` | px4_msgs derlenmemiş ya da tanıtılmamış: adım 5'teki `colcon build`, sonra `source ~/ros2_ws/install/setup.bash` |
 | `ros2 topic list`'te `/fmu/...` yok | Köprü kapalı: ayrı pencerede `MicroXRCEAgent udp4 -p 8888` |

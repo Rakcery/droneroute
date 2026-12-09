@@ -1,0 +1,245 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<sdf version="1.9">
+  <world name="santiye">
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene>
+      <grid>false</grid>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.7 0.7 0.7 1</background>
+      <shadows>false</shadows>
+    </scene>
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>1 1</size>
+            </plane>
+          </geometry>
+          <surface>
+            <friction>
+              <ode/>
+            </friction>
+            <bounce/>
+            <contact/>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>500 500</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+            <specular>0.8 0.8 0.8 1</specular>
+          </material>
+        </visual>
+        <pose>0 0 0 0 -0 0</pose>
+        <inertial>
+          <pose>0 0 0 0 -0 0</pose>
+          <mass>1</mass>
+          <inertia>
+            <ixx>1</ixx>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyy>1</iyy>
+            <iyz>0</iyz>
+            <izz>1</izz>
+          </inertia>
+        </inertial>
+        <enable_wind>false</enable_wind>
+      </link>
+      <pose>0 0 0 0 -0 0</pose>
+      <self_collide>false</self_collide>
+    </model>
+    <light name="sunUTC" type="directional">
+      <pose>0 0 500 0 -0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <intensity>1</intensity>
+      <direction>0.001 0.625 -0.78</direction>
+      <diffuse>0.904 0.904 0.904 1</diffuse>
+      <specular>0.271 0.271 0.271 1</specular>
+      <attenuation>
+        <range>2000</range>
+        <linear>0</linear>
+        <constant>1</constant>
+        <quadratic>0</quadratic>
+      </attenuation>
+      <spot>
+        <inner_angle>0</inner_angle>
+        <outer_angle>0</outer_angle>
+        <falloff>0</falloff>
+      </spot>
+    </light>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971057728974</latitude_deg>
+      <longitude_deg> 8.546163739800146</longitude_deg>
+      <elevation>0</elevation>
+    </spherical_coordinates>
+        <model name="bina_1">                              <!-- bir bina -->
+      <static>true</static>                            <!-- yerinden oynamaz, fizik onu itmez -->
+      <pose>15 8 10 0 0 0</pose>                     <!-- merkez x y z (m), dönüş (rad) -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><box><size>8 6 20</size></box></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><box><size>8 6 20</size></box></geometry>
+          <material><ambient>0.6 0.3 0.2 1</ambient><diffuse>0.6 0.3 0.2 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+        <model name="depo_1">                              <!-- alçak depo -->
+      <static>true</static>                            <!-- yerinden oynamaz -->
+      <pose>45 -15 1.5 0 0 0</pose>                   <!-- merkez x y z (m) -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><box><size>12 8 3</size></box></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><box><size>12 8 3</size></box></geometry>
+          <material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+        <model name="agac_1">                              <!-- ağaç: kuşbakışı yeşil daire -->
+      <static>true</static>                            <!-- yerinden oynamaz -->
+      <pose>28 -10 4 0 0 0</pose>                      <!-- 8 m boyun yarısı: z = 4 -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><cylinder><radius>2</radius><length>8</length></cylinder></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><cylinder><radius>2</radius><length>8</length></cylinder></geometry>
+          <material><ambient>0.2 0.5 0.2 1</ambient><diffuse>0.2 0.5 0.2 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+        <actor name="kamyon_1">                                  <!-- hareketli kamyon -->
+      <link name="govde">
+        <visual name="v">                                    <!-- 8 m uzun, 3 m geniş, 4 m yüksek -->
+          <geometry><box><size>8 3 4</size></box></geometry>
+          <material><ambient>0.9 0.7 0.1 1</ambient><diffuse>0.9 0.7 0.1 1</diffuse></material>
+        </visual>
+      </link>
+      <script>
+        <loop>true</loop>                                    <!-- bitince baştan başla -->
+        <auto_start>true</auto_start>                        <!-- simülasyon açılınca başla -->
+        <trajectory id="0" type="kamyon">
+          <waypoint><time>0</time><pose>60 25 2 0 0 -1.5708</pose></waypoint>    <!-- kuzeyde, güneye bakıyor -->
+          <waypoint><time>12</time><pose>60 -23 2 0 0 -1.5708</pose></waypoint>  <!-- güneye vardı -->
+          <waypoint><time>13</time><pose>60 -23 2 0 0 1.5708</pose></waypoint>   <!-- 1 s'de geri döndü -->
+          <waypoint><time>25</time><pose>60 25 2 0 0 1.5708</pose></waypoint>    <!-- kuzeye geri geldi -->
+          <waypoint><time>26</time><pose>60 25 2 0 0 -1.5708</pose></waypoint>   <!-- tekrar güneye döndü -->
+        </trajectory>
+      </script>
+    </actor>
+    <model name="vinc_kule">                           <!-- vincin kulesi -->
+      <static>true</static>                            <!-- yerinden oynamaz -->
+      <pose>30 5 12.5 0 0 0</pose>                     <!-- 25 m boyun yarısı: z = 12.5 -->
+      <link name="govde">
+        <collision name="c">                           <!-- çarpışma şekli -->
+          <geometry><box><size>2 2 25</size></box></geometry>
+        </collision>
+        <visual name="v">                              <!-- kameranın gördüğü şekil -->
+          <geometry><box><size>2 2 25</size></box></geometry>
+          <material><ambient>0.9 0.5 0.1 1</ambient><diffuse>0.9 0.5 0.1 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+    <actor name="vinc_kol">                                  <!-- kulenin etrafında dönen kol -->
+      <link name="kol">
+        <pose>10 0 0 0 0 0</pose>                            <!-- kol, dönme noktasından 10 m ileride -->
+        <visual name="v">                                    <!-- 20 m uzun, 1 m geniş, 1 m kalın -->
+          <geometry><box><size>20 1 1</size></box></geometry>
+          <material><ambient>0.9 0.5 0.1 1</ambient><diffuse>0.9 0.5 0.1 1</diffuse></material>
+        </visual>
+      </link>
+      <script>
+        <loop>true</loop>
+        <auto_start>true</auto_start>
+        <trajectory id="0" type="kol">                       <!-- 40 s'de bir tam tur, saat yönünün tersine -->
+          <waypoint><time>0</time><pose>30 5 24.5 0 0 0</pose></waypoint>
+          <waypoint><time>10</time><pose>30 5 24.5 0 0 1.5708</pose></waypoint>
+          <waypoint><time>20</time><pose>30 5 24.5 0 0 3.1416</pose></waypoint>
+          <waypoint><time>30</time><pose>30 5 24.5 0 0 4.7124</pose></waypoint>
+          <waypoint><time>40</time><pose>30 5 24.5 0 0 6.2832</pose></waypoint>
+        </trajectory>
+      </script>
+    </actor>
+        <actor name="insan_1">                                   <!-- yürüyen insan (Y-4: sınıf 4) -->
+      <skin>                                                 <!-- görünüş: hazır insan modeli -->
+        <filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename>
+        <scale>1.0</scale>
+      </skin>
+      <animation name="walk">                                <!-- yürüme hareketi -->
+        <filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename>
+        <interpolate_x>true</interpolate_x>                  <!-- adımları yürünen yola göre ayarla -->
+      </animation>
+      <script>
+        <loop>true</loop>
+        <auto_start>true</auto_start>
+        <trajectory id="0" type="walk">                      <!-- type = animasyonun adı -->
+          <waypoint><time>0</time><pose>5 -20 1.0 0 0 0</pose></waypoint>         <!-- batıda, doğuya bakıyor -->
+          <waypoint><time>12</time><pose>20 -20 1.0 0 0 0</pose></waypoint>       <!-- doğuya vardı -->
+          <waypoint><time>13</time><pose>20 -20 1.0 0 0 3.1416</pose></waypoint>  <!-- geri döndü -->
+          <waypoint><time>25</time><pose>5 -20 1.0 0 0 3.1416</pose></waypoint>   <!-- batıya geri geldi -->
+          <waypoint><time>26</time><pose>5 -20 1.0 0 0 0</pose></waypoint>        <!-- tekrar doğuya döndü -->
+        </trajectory>
+      </script>
+    </actor>
+        <actor name="bisiklet_1">                                <!-- Y-4: sınıf 3 (arac), Gazebo etiketi 4 -->
+      <link name="govde">
+        <visual name="v">
+          <pose>0 0 0 1.5708 0 0</pose>                      <!-- modelin kendi duruşu (Fuel modelindeki gibi) -->
+          <geometry><mesh><uri>https://fuel.gazebosim.org/1.0/athackst/models/bicycle/tip/files/meshes/bicycle.obj</uri></mesh></geometry>
+        </visual>
+      </link>
+      <script>
+        <loop>true</loop>
+        <auto_start>true</auto_start>
+        <trajectory id="0" type="bisiklet">
+          <waypoint><time>0</time><pose>70 20 0 0 0 0</pose></waypoint>          <!-- kuzeyde, güneye gidiyor -->
+          <waypoint><time>8</time><pose>70 -20 0 0 0 0</pose></waypoint>         <!-- güneye vardı -->
+          <waypoint><time>9</time><pose>70 -20 0 0 0 3.1416</pose></waypoint>    <!-- geri döndü -->
+          <waypoint><time>17</time><pose>70 20 0 0 0 3.1416</pose></waypoint>    <!-- kuzeye geri geldi -->
+          <waypoint><time>18</time><pose>70 20 0 0 0 0</pose></waypoint>         <!-- tekrar güneye döndü -->
+        </trajectory>
+      </script>
+    </actor>
+        <model name="gozlem_kamerasi">                         <!-- S-4 kamera v1: sabit, tam aşağı bakar -->
+      <static>true</static>                                <!-- havada sabit durur -->
+      <pose>37 1 46 0 1.5708 1.5708</pose>                <!-- x y z (m) · eğim 90° (aşağı) · yön 90° (üstü kuzey) -->
+      <link name="govde">
+        <sensor name="kamera" type="camera">
+          <always_on>true</always_on>
+          <update_rate>30</update_rate>                    <!-- saniyede 30 kare -->
+          <topic>santiye/kamera</topic>                    <!-- Gazebo'daki yayın adı -->
+          <camera>
+            <horizontal_fov>1.431</horizontal_fov>         <!-- yatay görüş açısı: 82° = 1.431 rad -->
+            <image>
+              <width>880</width>                           <!-- piksel -->
+              <height>616</height>
+              <format>R8G8B8</format>                      <!-- renkli, her piksel 3 bayt -->
+            </image>
+            <clip><near>0.1</near><far>200</far></clip>    <!-- 0.1 m ile 200 m arasını görür -->
+          </camera>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>

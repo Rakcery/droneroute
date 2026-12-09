@@ -17,7 +17,8 @@ drone_vision.GridPlanner (2D). Diğer node'lar ikisinde de aynı.
 Drone şimdilik simüle: her `adim_her` karede rotada bir düğüm ilerler. Gazebo/PX4'te bu kısım gerçek
 konumla (odometri) değişecek.
 
-Parametreler: uc_boyut, pay (güvenlik payı, hücre), tahmin (true/false), adim_her, otomatik_hedef, seed
+Parametreler: uc_boyut, pay (güvenlik payı, hücre), tahmin (true/false), adim_her, otomatik_hedef, seed,
+hucre_m (hücre boyu, metre: Python simülasyonu 0.5, Gazebo 2.0; ondalıklı ver, ör. hucre_m:=2.0)
 """
 import random
 
@@ -46,6 +47,7 @@ class PlannerNode(Node):
         self.auto_goal = self.declare_parameter("otomatik_hedef", True).value
         seed = self.declare_parameter("seed", -1).value
         self.rng = random.Random(None if seed < 0 else seed)
+        self.res = self.declare_parameter("hucre_m", codec.RESOLUTION).value   # hücre boyu (m): Python sim 0.5, Gazebo 2.0
         self.frames = 0
 
         self.pub_path = self.create_publisher(Path, "/plan/path", 5)
@@ -64,7 +66,7 @@ class PlannerNode(Node):
                                f"adim_her={self.move_every}")
 
     def _cell(self, pose):
-        return codec.xy_to_cell(pose.position.x, pose.position.y)
+        return codec.xy_to_cell(pose.position.x, pose.position.y, self.res)   # metre -> hücre, bu ölçekle
 
     def on_goal(self, msg):
         c = self._cell(msg.pose)
@@ -97,17 +99,17 @@ class PlannerNode(Node):
         path = Path()
         path.header.stamp, path.header.frame_id = stamp, FRAME_ID
         if self.is3d:
-            path.poses = [make_pose(stamp, (x, y), ALTS[z]) for x, y, z in (gp.path or [])]
+            path.poses = [make_pose(stamp, (x, y), ALTS[z], self.res) for x, y, z in (gp.path or [])]
             occ, pen = gp.occ3[gp.z], np.array(gp.penalty[gp.z])
             drone_alt, goal_alt = ALTS[gp.z], ALTS[gp.gz]
         else:
-            path.poses = [make_pose(stamp, c) for c in (gp.path or [])]
+            path.poses = [make_pose(stamp, c, 0.0, self.res) for c in (gp.path or [])]
             occ, pen = gp.occ, np.array(gp.penalty)
             drone_alt = goal_alt = 0.0
         self.pub_path.publish(path)
-        self.pub_cost.publish(make_grid(stamp, codec.cost_to_data(occ, pen)))
-        self.pub_drone.publish(make_pose(stamp, gp.drone, drone_alt))
-        self.pub_goal.publish(make_pose(stamp, gp.goal, goal_alt))
+        self.pub_cost.publish(make_grid(stamp, codec.cost_to_data(occ, pen), self.res))
+        self.pub_drone.publish(make_pose(stamp, gp.drone, drone_alt, self.res))
+        self.pub_goal.publish(make_pose(stamp, gp.goal, goal_alt, self.res))
         self.pub_status.publish(String(data=gp.status))
 
 
