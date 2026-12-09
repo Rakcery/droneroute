@@ -75,6 +75,18 @@ pp.done                                       # hedefe vardıysa True
 `px4_bridge` bu fonksiyonları **saniyede 20 kez** (her 0,05 sn) çağırır. Hepsi ROS'suz, saf Python.
 Sahte veri: `sahte_veri.SahteTakip` (aynı üç metot), `sahte_veri.sahte_ucus_rotasi()`.
 
+**v1.3 önerisi (Enes, E-4 yeniden planlama; ekleme, geriye uyumlu): ilk noktanın hızı.**
+
+| Konu | Karar |
+|---|---|
+| `speed_profile(points, v0=0.0)` | Yeni isteğe bağlı parametre `v0` (m/s): ilk noktanın hızı. Varsayılan 0, yani kalkışta bugünkü gibi |
+| Yeniden planlama | `px4_bridge` her yeni rotada `v0 = drone'un anlık hızı` verir. "İlk noktada `v = 0`" kuralı yalnızca **kalkış** içindir; son noktada `v = 0` aynen kalır |
+| Rotanın başı | Yeniden planlanan rota drone'un tam konumundan değil, eski rotadaki izdüşümünden (ya da hücre merkezinden) başlar; yoksa ilk noktada yapay keskin viraj çıkar |
+| Hız | `px4_bridge` noktalara sabit hız yazmaz, hızları `speed_profile` hesaplar (virajda yavaş, ivme sınırlı) |
+| `PurePursuit.target` | Hızı drone'un gölgesinden değil, bir çağrı (0,05 s) sonraki yerden okur. Arayüz aynı |
+
+Neden: köprü rotayı saniyede 20 kez yeniden veriyor; ilk nokta hep 0 olunca drone hep sıfırdan hızlanıyor (Gazebo'da ~0,5 m/s, hedef 2 m/s). Ölçüm: `sonuclar/e-4_takip.csv`, deney `yeniden_plan`: her karede yeniden planla uçuş 68,6 s → 11,0 s (rota bir kez verilince 10,8 s), çarpma 0. Sahte veri değişmez (`SahteTakip` aynı üç metot).
+
 ## S-4 · Konum, koordinat çerçeveleri, güvenlik (Kerem → herkes) · YENİ
 
 | Konu | Karar |
