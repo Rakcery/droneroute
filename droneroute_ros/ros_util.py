@@ -10,23 +10,23 @@ from droneroute_ros import codec
 FRAME_ID = "map"
 
 
-def make_grid(stamp, data):
+def make_grid(stamp, data, res=codec.RESOLUTION):           # res: hücre boyu (m); verilmezse eskisi gibi 0.5
     msg = OccupancyGrid()
     msg.header.stamp = stamp
     msg.header.frame_id = FRAME_ID
     msg.info.map_load_time = stamp
-    msg.info.resolution = float(codec.RESOLUTION)
+    msg.info.resolution = float(res)                         # haritanın hücre boyu (m)
     msg.info.width, msg.info.height = COLS, ROWS
     msg.info.origin.orientation.w = 1.0
     msg.data = data
     return msg
 
 
-def make_pose(stamp, cell, alt=0.0):
+def make_pose(stamp, cell, alt=0.0, res=codec.RESOLUTION):  # res: hücre boyu (m)
     msg = PoseStamped()
     msg.header.stamp = stamp
     msg.header.frame_id = FRAME_ID
-    msg.pose.position.x, msg.pose.position.y = codec.cell_to_xy(cell)
+    msg.pose.position.x, msg.pose.position.y = codec.cell_to_xy(cell, res)   # hücre -> metre, verilen ölçekle
     msg.pose.position.z = float(alt)
     msg.pose.orientation.w = 1.0
     return msg

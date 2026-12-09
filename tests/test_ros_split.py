@@ -35,6 +35,12 @@ for x in range(M.COLS):
     for y in range(M.ROWS):
         assert codec.xy_to_cell(*codec.cell_to_xy((x, y))) == (x, y)
 assert codec.cell_to_xy((0, M.ROWS - 1)) == (0.25, 0.25)      # görüntünün sol altı = haritanın orijini
+GZ_RES = 2.0                                                   # Gazebo hücre boyu (m), planner_node hucre_m:=2.0 (K-3)
+for x in range(M.COLS):
+    for y in range(M.ROWS):
+        assert codec.xy_to_cell(*codec.cell_to_xy((x, y), GZ_RES), GZ_RES) == (x, y)   # 2 m'de de gidip geliyor
+assert codec.cell_to_xy((1, 14), GZ_RES) == (3.0, 27.0)       # S-4 kalkış hücresi Gazebo'da (3, 27) m
+assert codec.cell_to_xy((M.COLS - 1, 0), GZ_RES) == (79.0, 55.0)   # sağ üst hücre: 80 m x 56 m'lik alanın köşesi
 data = codec.flags_to_data(np.eye(M.ROWS, M.COLS, dtype=bool)[:, ::-1])
 assert data[M.COLS - M.ROWS] == 100                            # alt satır (y=ROWS-1) verinin başında
 img = rng.uniform(0, 40, (16, 24)).astype(np.float32)
