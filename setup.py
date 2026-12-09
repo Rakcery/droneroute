@@ -12,7 +12,7 @@ setup(
     name=PKG,
     version="0.4.0",
     packages=["droneroute_ros"],
-    py_modules=["drone_dstar_lite", "drone_dstar3d", "drone_plan3d", "drone_vision", "drone_tracker", "drone_yolo", "drone_smooth", "drone_nofly", "drone_follow", "drone_worldmap", "drone_sipp"],
+    py_modules=["drone_dstar_lite", "drone_dstar3d", "drone_plan3d", "drone_vision", "drone_tracker", "drone_yolo", "drone_smooth", "drone_nofly", "drone_follow", "drone_worldmap", "drone_sipp", "sahte_veri"],
     data_files=[
         ("share/ament_index/resource_index/packages", [f"resource/{PKG}"]),
         (f"share/{PKG}", ["package.xml"]),
@@ -28,6 +28,7 @@ setup(
             "detection_node = droneroute_ros.detection_node:main",
             "planner_node = droneroute_ros.planner_node:main",
             "viz_node = droneroute_ros.viz_node:main",
+            "px4_bridge_node = droneroute_ros.px4_bridge_node:main",
         ],
     },
 )

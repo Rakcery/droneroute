@@ -6,12 +6,17 @@ Gazebo şantiyesiyle başlat (K-3). PX4 + Gazebo ayrı pencerede ve önce açıl
   ros2 launch droneroute gazebo.launch.py tahmin:=false      # hareketli engel tahmini kapalı
   ros2 launch droneroute gazebo.launch.py goster:=false      # pencere yok (/viz/image yine yayınlanır)
 
+  Uçuş (K-4): ayrı pencerede MicroXRCEAgent udp4 -p 8888, sonra
+  ros2 launch droneroute gazebo.launch.py ucus:=true         # + px4_bridge, planlayıcı konum:=px4
+  ros2 launch droneroute gazebo.launch.py ucus:=true takip:=pp   # Enes'in PurePursuit'i (ileri bakış 2 m)
+
 Kamera node'u yok: görüntü Gazebo'daki sabit gözlem kamerasından (S-4 kamera v1) köprüyle gelir.
 Bütün node'lar Gazebo'nun saatini kullanır (use_sim_time, /clock köprüden gelir).
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration as L
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration as L, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -26,7 +31,11 @@ ARGS = [  # (ad, varsayılan, tip, açıklama)
     ("tahmin", "true", bool, "hareketli engel tahmini"),
     ("seed", "-1", int, "hedef tohumu (-1 = rastgele)"),
     ("goster", "true", bool, "OpenCV penceresi"),
+    ("ucus", "false", bool, "K-4: px4_bridge ile PX4'ü uçur, planlayıcı gerçek konumu kullanır"),
+    ("takip", "sahte", str, "K-4 takip: sahte | pp"),
+    ("hiz", "2.0", float, "K-4 rota hızı (m/s)"),
 ]
+KONUM = PythonExpression(["'px4' if '", L("ucus"), "'.lower() == 'true' else 'sim'"])   # ucus -> konum
 
 
 def p(name):
@@ -45,7 +54,11 @@ def generate_launch_description():
             Node(package="droneroute", executable="detection_node", name="detection", output="screen",
                  parameters=[p("yontem"), SIM_SAATI]),
             Node(package="droneroute", executable="planner_node", name="planner", output="screen",
-                 parameters=[p("hucre_m"), p("uc_boyut"), p("pay"), p("tahmin"), p("seed"), SIM_SAATI]),
+                 parameters=[p("hucre_m"), p("uc_boyut"), p("pay"), p("tahmin"), p("seed"),
+                             {"konum": ParameterValue(KONUM, value_type=str)}, SIM_SAATI]),
             Node(package="droneroute", executable="viz_node", name="viz", output="screen",
-                 parameters=[p("goster"), SIM_SAATI]),
+                 parameters=[p("goster"), p("hucre_m"), SIM_SAATI]),                # planlayıcıyla aynı ölçek
+            Node(package="droneroute", executable="px4_bridge_node", name="px4_bridge", output="screen",
+                 condition=IfCondition(L("ucus")),                                   # sadece ucus:=true
+                 parameters=[p("hucre_m"), p("takip"), p("hiz"), SIM_SAATI]),
         ])

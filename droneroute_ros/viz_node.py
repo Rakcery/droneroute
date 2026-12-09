@@ -43,6 +43,7 @@ class VizNode(Node):
     def __init__(self):
         super().__init__("viz")
         self.show = self.declare_parameter("goster", True).value
+        self.res = self.declare_parameter("hucre_m", codec.RESOLUTION).value   # hücre boyu (m): planlayıcıyla aynı olmalı
         if self.show and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
             self.get_logger().warn("ekran yok (DISPLAY boş), pencere açmıyorum; /viz/image'a bakabilirsin")
             self.show = False
@@ -75,9 +76,8 @@ class VizNode(Node):
             cv2.setMouseCallback(WIN, self.on_mouse)
         self.create_timer(1.0 / 20, self.tick)
 
-    @staticmethod
-    def _cell(pose):
-        return codec.xy_to_cell(pose.position.x, pose.position.y)
+    def _cell(self, pose):
+        return codec.xy_to_cell(pose.position.x, pose.position.y, self.res)   # metre -> hücre, planlayıcının ölçeğiyle
 
     @staticmethod
     def _level(pose):
@@ -95,10 +95,10 @@ class VizNode(Node):
             return
         stamp, c = self.get_clock().now().to_msg(), (x // P, y // P)
         if event == cv2.EVENT_LBUTTONDOWN:
-            self.pub_goal.publish(make_pose(stamp, c))
+            self.pub_goal.publish(make_pose(stamp, c, 0.0, self.res))       # tıklanan hücre -> metre, aynı ölçek
         elif event == cv2.EVENT_RBUTTONDOWN:
             m = PoseWithCovarianceStamped()
-            pose = make_pose(stamp, c)
+            pose = make_pose(stamp, c, 0.0, self.res)
             m.header, m.pose.pose = pose.header, pose.pose
             self.pub_init.publish(m)
 

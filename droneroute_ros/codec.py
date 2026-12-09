@@ -85,6 +85,37 @@ def xy_to_cell(wx, wy, res=RESOLUTION):
     return x, y
 
 
+KALKIS_HUCRE = (1, ROWS // 2)        # S-4: drone'un kalkış hücresi (x=1, y=14)
+
+
+def kalkis_xy(res=RESOLUTION):
+    """Kalkış noktasının harita (ENU) koordinatı, metre. Hücre boyuna bağlı: 0.5 m -> (0.75, 6.75), 2 m -> (3, 27)."""
+    return cell_to_xy(KALKIS_HUCRE, res)
+
+
+def enu_to_ned(x, y, z, kalkis):
+    """Harita (ENU, metre) -> PX4 yerel (NED, kalkış noktası orijin). kalkis = kalkis_xy(res), zorunlu (S-4)."""
+    kx, ky = kalkis                  # kalkış noktasının haritadaki yeri
+    return (y - ky, x - kx, -z)      # kuzey = harita y, doğu = harita x, aşağı = -yukarı
+
+
+def ned_to_enu(n, e, d, kalkis):
+    """PX4 yerel (NED) -> harita (ENU). enu_to_ned'in tersi."""
+    kx, ky = kalkis                  # kalkış noktasının haritadaki yeri
+    return (e + kx, n + ky, -d)      # doğu -> x, kuzey -> y, aşağı -> -yukarı
+
+
+def yaw_enu_to_ned(yaw):
+    """Yön açısı (radyan): ENU'da 0 = doğu, saat yönü tersine artar; NED'de 0 = kuzey, saat yönüne artar (S-4)."""
+    a = math.pi / 2 - yaw            # S-4 formülü
+    return math.atan2(math.sin(a), math.cos(a))   # -pi..pi aralığına getir
+
+
+def yaw_ned_to_enu(yaw):
+    """yaw_enu_to_ned'in tersi. Formül aynı (pi/2 - açı), kendi tersidir."""
+    return yaw_enu_to_ned(yaw)       # pi/2 - (pi/2 - a) = a
+
+
 def image_to_array(height, width, encoding, data):
     """sensor_msgs/Image → BGR numpy (cv_bridge gerekmesin diye elle)."""
     buf = np.frombuffer(bytes(data), np.uint8)
