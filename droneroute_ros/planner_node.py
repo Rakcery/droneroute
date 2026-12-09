@@ -14,11 +14,12 @@ Girdi:
 
 Algoritma ROS'suz modüllerde: uc_boyut:=true ise drone_plan3d.GridPlanner3D (irtifalı D* Lite), değilse
 drone_vision.GridPlanner (2D). Diğer node'lar ikisinde de aynı.
-Drone şimdilik simüle: her `adim_her` karede rotada bir düğüm ilerler. Gazebo/PX4'te bu kısım gerçek
-konumla (odometri) değişecek.
+Drone konumu (konum parametresi, S-4):
+  konum:=sim  taklit drone: her `adim_her` karede rotada bir düğüm ilerler (Python simülasyonu, varsayılan)
+  konum:=px4  gerçek konum: /px4/pose (px4_bridge, ENU) hangi hücre ve irtifa katmanındaysa drone orada
 
 Parametreler: uc_boyut, pay (güvenlik payı, hücre), tahmin (true/false), adim_her, otomatik_hedef, seed,
-hucre_m (hücre boyu, metre: Python simülasyonu 0.5, Gazebo 2.0; ondalıklı ver, ör. hucre_m:=2.0)
+hucre_m (hücre boyu, metre: Python simülasyonu 0.5, Gazebo 2.0; ondalıklı ver, ör. hucre_m:=2.0), konum (sim | px4)
 """
 import random
 
@@ -48,6 +49,7 @@ class PlannerNode(Node):
         seed = self.declare_parameter("seed", -1).value
         self.rng = random.Random(None if seed < 0 else seed)
         self.res = self.declare_parameter("hucre_m", codec.RESOLUTION).value   # hücre boyu (m): Python sim 0.5, Gazebo 2.0
+        self.konum = self.declare_parameter("konum", "sim").value              # sim: taklit drone, px4: /px4/pose
         self.frames = 0
 
         self.pub_path = self.create_publisher(Path, "/plan/path", 5)
@@ -62,8 +64,10 @@ class PlannerNode(Node):
         self.sync.registerCallback(self.on_obstacles)
         self.create_subscription(PoseStamped, "/goal_pose", self.on_goal, 5)
         self.create_subscription(PoseWithCovarianceStamped, "/initialpose", self.on_initialpose, 5)
+        if self.konum == "px4":
+            self.create_subscription(PoseStamped, "/px4/pose", self.on_px4_pose, 5)   # gerçek konum (S-4)
         self.get_logger().info(f"{'3D' if self.is3d else '2D'} pay={self.gp.margin} tahmin={predict} "
-                               f"adim_her={self.move_every}")
+                               f"adim_her={self.move_every} konum={self.konum}")
 
     def _cell(self, pose):
         return codec.xy_to_cell(pose.position.x, pose.position.y, self.res)   # metre -> hücre, bu ölçekle
@@ -75,10 +79,22 @@ class PlannerNode(Node):
             self.get_logger().info(f"yeni hedef {c}")
 
     def on_initialpose(self, msg):
+        if self.konum == "px4":                                          # gerçek drone ışınlanamaz: konum hep /px4/pose'dan
+            self.get_logger().warn("konum:=px4 iken drone tasinamaz (sag tik yok sayildi)")
+            return
         c = self._cell(msg.pose.pose)
         if c != self.gp.goal:
             self.gp.set_drone(c)
             self.get_logger().info(f"drone {c} hücresine taşındı")
+
+    def on_px4_pose(self, msg):
+        c = self._cell(msg.pose)                                         # drone hangi hücrede
+        if self.is3d:
+            z = min(range(len(ALTS)), key=lambda i: abs(ALTS[i] - msg.pose.position.z))   # en yakın irtifa katmanı
+            if (c, z) != (self.gp.drone, self.gp.z):                      # sadece değişince (her set_drone yeniden planlar)
+                self.gp.set_drone(c, z)
+        elif c != self.gp.drone:
+            self.gp.set_drone(c)
 
     def on_obstacles(self, grid_msg, tti_msg, height_msg=None, tti_h_msg=None):
         raw = codec.data_to_flags(grid_msg.data)
@@ -88,7 +104,11 @@ class PlannerNode(Node):
         else:
             self.gp.update(raw, tti)
         self.frames += 1
-        if self.frames % self.move_every == 0 and self.gp.step_drone() and self.auto_goal:
+        if self.konum == "px4":                                          # drone'u PX4 yürütüyor, konum /px4/pose'dan
+            vardi = self.gp.drone == self.gp.goal
+        else:                                                            # taklit drone: rotada bir adım
+            vardi = self.frames % self.move_every == 0 and self.gp.step_drone()
+        if vardi and self.auto_goal:
             nxt = V.random_free_cell(self.gp, self.rng, far_from=self.gp.drone)   # hedefe vardı, yenisini seç
             if nxt:
                 self.gp.set_goal(nxt)
