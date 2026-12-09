@@ -1,0 +1,5 @@
+kart,deney,yontem,sahne,metrik,deger,birim
+K-4,guvenlik,px4_v1.18.0_gz_santiye,algi_kapatildi,bekle_eve_don_gercek_saat,13.7,s
+K-4,guvenlik,px4_v1.18.0_gz_santiye,algi_kapatildi,eve_don_komut_sayisi,1,adet
+K-4,takip_hizi,sahte_hiz2.0,santiye_duz_yol,yatay_hiz,1.7,m/s
+K-4,takip_hizi,pp_lookahead2.0_hiz2.0,santiye_duz_yol,yatay_hiz,0.5,m/s

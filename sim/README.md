@@ -1,4 +1,4 @@
-# sim: PX4 + Gazebo simülasyonu (K-2, K-3)
+# sim: PX4 + Gazebo simülasyonu (K-2, K-3, K-4)
 
 **Yalnızca simülasyon (SITL).** Buradaki hiçbir şey gerçek bir drone'a bağlanmak için değildir. Gerçek uçuş konusu Lider'in L-9 araştırmasıdır (SHGM kuralları, danışman onayı).
 
@@ -12,7 +12,9 @@ PX4'ü hep `px4sim` ile başlat (adım 5): ROS kütüphaneleri olmadan, takip ka
 |---|---|
 | `scripts/kalk_bekle_in.py` | K-2. ROS 2 düğümü: 1 s setpoint ısınması → offboard + arm → 5 m'ye tırman → varınca 10 s bekle → in |
 | `worlds/santiye.sdf` | K-3. Şantiye dünyası: bina, depo, ağaç, kamyon, vinç, insan, bisiklet + sabit gözlem kamerası (S-4 kamera v1) |
-| `../launch/gazebo.launch.py` | K-3. Köprü (kamera + saat) + algılama + planlama + görsel, Gazebo saatiyle |
+| `../launch/gazebo.launch.py` | K-3. Köprü (kamera + saat) + algılama + planlama + görsel, Gazebo saatiyle. K-4: `ucus:=true` ile px4_bridge |
+| `../droneroute_ros/px4_bridge_node.py` | K-4. Planlayıcı (ENU) ↔ PX4 (NED): `/px4/pose`, `/safety/state`, 20 Hz hedef nokta |
+| `../droneroute_ros/guvenlik.py` | K-4. Güvenlik bekçisi (NORMAL / BEKLE / EVE_DON), ROS'suz |
 
 # K-2: kalk, bekle, in
 
@@ -144,3 +146,53 @@ CC BY 4.0: kullanırken kaynağı belirtmek zorunlu. Bu görüntülerden üretil
 `sonuclar/k-3_santiye.csv` (S-6): algılama hızı, en uzun aralık, simülasyon hızı (RTF).
 
 Kamera Gazebo saatinde saniyede 30 kare üretir; gerçek saatte bu 30 × RTF eder (RTF 0,76 iken ~23). Algılama da ~23 Hz ölçüldü, yani her kare işleniyor. `ros2 topic hz /camera/image_raw` daha düşük gösterir: büyük görüntüleri ölçen komut kendisi yetişemiyor. Hızı küçük mesajdan (`/obstacles/grid`) ölç.
+
+# K-4: px4_bridge ve güvenlik bekçisi
+
+## Çalıştır
+
+```bash
+px4sim                                             # 1: PX4 + Gazebo, santiye
+```
+```bash
+MicroXRCEAgent udp4 -p 8888                        # 2: PX4 <-> ROS 2
+```
+```bash
+ros2 launch droneroute gazebo.launch.py ucus:=true # 3: + px4_bridge, planlayıcı konum:=px4
+```
+
+Drone rota ve kamera gelince kalkar (`guvenlik: NORMAL` → `offboard + arm`), planlayıcının hedeflerine uçar. Viz'de sol tık yeni hedef; sağ tık (ışınlama) `konum:=px4` iken yok sayılır, gerçek drone ışınlanamaz. `takip:=pp` Enes'in PurePursuit'i (ileri bakış 2 m, dışarı açık değil), varsayılan `sahte`.
+
+ROS'suz test: `python tests/test_px4_bridge.py` (ENU ↔ NED, yön açısı, bekçi senaryoları).
+
+## Her tur (20 Hz)
+
+1. Kalp atışı (`offboard_control_mode`), ne olursa olsun.
+2. Bekçiye sor: `NORMAL` → takipten hedef; `BEKLE` → BEKLE'ye girilen noktada dur; `EVE_DON` → PX4'e eve dönüş komutu, bir kez.
+3. `/px4/pose` (ENU) ve `/safety/state` yayınla.
+
+Çeviri `codec.enu_to_ned` / `ned_to_enu` (S-4). Kalkış noktası zorunlu argüman: `codec.kalkis_xy(hucre_m)`, Gazebo'da (3, 27) m. Verilmezse hata verir, sessizce 0,5 m'lik ölçek kullanılmaz.
+
+## Güvenlik bekçisi (S-4)
+
+| Durum | Ne zaman | Drone |
+|---|---|---|
+| `BEKLE` | Açılışta (hiçbir şey gelmedi), kamera ya da rota 1 s gelmedi, rota boş | Girdiği noktada havada durur. Kalkmadıysa kalkmaz |
+| `EVE_DON` | BEKLE 10 s sürdü | PX4 eve dönüş (yükselir, kalkışa döner, iner) |
+| `NORMAL` | Kamera ve rota taze, rota boş değil | Rotayı takip eder |
+
+Tasarım kararları (PR'da İdris'e soruldu):
+- **"Kamera geldi" haberi `/obstacles/grid`'den alınır**, ham görüntüden değil. Algı çökerse de BEKLE olur (S-4'ten biraz sıkı). Görüntü 1,6 MB; sadece saymak için okumak işlemciyi yorar.
+- **Sınırlar güvenli tarafta:** tam 1,0 s'de BEKLE, tam 10,0 s'de EVE_DON.
+- **EVE_DON geri alınmaz:** kamera ve rota geri gelse de bekçi EVE_DON'da kalır. Yeniden uçmak için node baştan açılır.
+- Zaman Gazebo saatinden (`use_sim_time`): simülasyon yavaş akınca kurallar da aynı oranda yavaşlar.
+
+## Bilinen kısıtlar
+
+- **`takip:=pp` yavaş:** düz yolda ~0,5 m/s (sahte ~1,7 m/s). Planlayıcı rotayı her karede yeniden gönderiyor, S-3 gereği ilk noktada v = 0 olduğu için havuç hep drone'un dibinde kalıyor. Enes'le konuşuluyor (S-3'te yeniden planlamada ilk noktanın hızı).
+- Yön (yaw) gönderilmiyor (`nan`), PX4'e bırakılıyor.
+- Planlayıcı `konum:=px4`'te drone yeni hücreye geçtikçe `set_drone` ile yeniden planlar (D* Lite'ın artımlı onarımı değil); 2 m hücrede sorun olmadı.
+
+## Ölçümler
+
+`sonuclar/k-4_px4_bridge.csv` (S-6): BEKLE → EVE_DON 13,7 s gerçek saat (= 10 s Gazebo saati, RTF ~0,73), eve dönüş komutu 1 kez; takip hızı sahte 1,7 m/s, pp 0,5 m/s.
