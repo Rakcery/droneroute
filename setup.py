@@ -28,6 +28,7 @@ setup(
             "detection_node = droneroute_ros.detection_node:main",
             "planner_node = droneroute_ros.planner_node:main",
             "viz_node = droneroute_ros.viz_node:main",
+            "px4_bridge_node = droneroute_ros.px4_bridge_node:main",
         ],
     },
 )
