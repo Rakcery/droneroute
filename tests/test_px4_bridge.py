@@ -63,4 +63,60 @@ try:
 except TypeError:
     pass                                                       # beklenen: hemen hata
 print("kalkis verilmezse hata veriyor")
+
+# 6) Güvenlik bekçisi (S-4). Zaman elle ilerletilir; node 20 Hz'de sorar gibi her 0.05 s'de bir durum() çağrılır.
+from droneroute_ros.guvenlik import Bekci     # test edilen sınıf
+
+HZ = 20                                       # px4_bridge döngüsü (S-3)
+
+
+def kos(b, bas, son, kamera=True, rota=True, bos=False):
+    """[bas, son] aralığında 20 Hz'de ilerle; istenen haberleri ver. Son durum ve her adımın (t, durum) listesi."""
+    izler = []                                # (t, durum)
+    for i in range(round(bas * HZ), round(son * HZ) + 1):
+        t = i / HZ                            # kayan nokta birikmesin diye tam sayıdan
+        if kamera:
+            b.kamera_geldi(t)                 # kamera karesi geldi
+        if rota:
+            b.rota_geldi(t, bos)              # rota geldi
+        izler.append((t, b.durum(t)))         # bekçiye sor
+    return izler
+
+
+def ilk(izler, durum):
+    """Bu duruma ilk geçilen an."""
+    return next(t for t, d in izler if d == durum)
+
+
+b = Bekci()                                   # senaryo 1
+assert b.durum(0.0) == "BEKLE"                # hiçbir şey gelmedi: bilinmiyor = güvenli taraf
+
+b = Bekci()                                   # senaryo 2
+kos(b, 0.0, 0.0)                              # t = 0'da kamera ve rota geldi
+assert b.durum(0.5) == "NORMAL"               # 0.5 s sonra hâlâ taze
+
+b = Bekci()                                   # senaryo 3-4-6: kamera t = 0'dan sonra kesiliyor, rota hep geliyor
+kos(b, 0.0, 0.0)                              # t = 0: ikisi de geldi
+iz = kos(b, 0.05, 11.5, kamera=False)         # kamera yok, rota var
+assert ilk(iz, "BEKLE") == 1.0                # tam 1.0 s'de BEKLE (sınır güvenli tarafta)
+assert all(d == "NORMAL" for t, d in iz if t < 1.0)   # ondan önce NORMAL
+assert ilk(iz, "EVE_DON") == 11.0             # BEKLE 1.0'da başladı, tam 10 s sonra EVE_DON
+assert iz[-1] == (11.5, "EVE_DON")            # senaryo 4
+kos(b, 11.55, 12.0)                           # senaryo 6: ikisi de geri geldi
+assert b.durum(12.0) == "EVE_DON"             # eve dönüş geri alınmaz
+
+b = Bekci()                                   # senaryo 5
+kos(b, 0.0, 0.1, bos=True)                    # kamera ve rota geliyor ama rota boş
+assert b.durum(0.1) == "BEKLE"                # gidilecek yol yok: havada dur
+
+b = Bekci()                                   # BEKLE'den çıkınca sayaç sıfırlanmalı
+kos(b, 0.0, 0.0)
+kos(b, 0.05, 3.0, kamera=False)               # 1.0'da BEKLE
+assert b.durum(3.0) == "BEKLE"
+iz = kos(b, 3.05, 3.05)                       # kamera geri geldi
+assert iz[-1][1] == "NORMAL"                  # NORMAL'e dönüldü
+iz = kos(b, 3.10, 20.0, kamera=False)         # kamera tekrar kesildi (son kare 3.05)
+assert ilk(iz, "BEKLE") == 4.05               # 1 s sonra BEKLE
+assert ilk(iz, "EVE_DON") == 14.05            # sayaç sıfırlandığı için 4.05 + 10, eski 1.0'dan değil
+print("guvenlik: hic veri yok, normal, kamera kesik, 10 s, bos rota, geri donus yok, sayac sifirlama")
 print("TAMAM")
