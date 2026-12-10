@@ -112,7 +112,9 @@ h = pp.target((5, 0, 5))                      # ortada
 assert h[:3] == (7.0, 0.0, 5.0) and abs(h[3] - 2.91) < 1e-9   # havuç tam lookahead ileride, hız bir adım (0,15 m) sonrakinin: 2,91
 assert pp.target((9.9, 0, 5)) == (10.0, 0.0, 5.0, 0.0) and pp.done   # hedefte: dur, vardı
 assert PurePursuit(lookahead=3.5).lookahead == 3.5    # lookahead ayarlanabilir
-print("elle kontroller: 5/5")
+pp.set_path([(5.0, 0.0, 5.0, 0.0)])          # tek noktalı rota (İdris'in bulduğu durum)
+assert pp.target((0, 0, 5)) == (5.0, 0.0, 5.0, 0.3)   # hata vermez: havuç o nokta, en düşük hız
+print("elle kontroller: 6/6")
 
 # ---------------- 2) rastgele haritalarda uçuş ----------------
 rng = random.Random(0)                        # tekrar üretilebilir

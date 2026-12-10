@@ -86,6 +86,8 @@ class PurePursuit:
     def onde_hiz(self):
         """Gölgeden bir çağrı (DT) sonra varılacak yerdeki planlı hız. Gölgenin kendi hızı verilseydi, her karede
         yeniden planlanan rotada (ilk nokta = anlık hız) komut hep anlık hıza eşit kalır, drone hiç hızlanamazdı."""
+        if len(self.wps) == 1:                                   # tek noktalı rota: ilerisi yok
+            return self.wps[0][3]                                # o noktanın hızı (target en az V_MIN yapar)
         w, j, p = self.wps, self.i, self.golge                  # rota, drone'un parçası, gölge
         kalan = max(p[3], V_MIN) * DT                            # bir adımda alınacak yol (m)
         while True:
@@ -96,4 +98,4 @@ class PurePursuit:
             j += 1                                               # sonraki parça
             if j >= len(w) - 1:                                  # rota bitti
                 return w[-1][3]                                  # son noktanın hızı (0)
-            p = w[j]                                             # yeni parçanın başı
+            p = w[j]                                             # yeni parçanın başı
