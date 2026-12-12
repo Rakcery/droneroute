@@ -34,10 +34,11 @@ print("sol ust ceyrek: merkez (0.25, 0.25), boyut (0.5, 0.5)")
 _, xc, yc, w, h = Y.yolo_satiri(2, -50, -20, 100, 77, G, H).split()   # görüntü dışına taşan kutu
 assert float(xc) - float(w) / 2 >= 0 and float(yc) - float(h) / 2 >= 0   # kırpıldı
 assert Y.yolo_satiri(2, 100, 77, 50, 10, G, H) == Y.yolo_satiri(2, 50, 10, 100, 77, G, H)   # köşe sırası ters
-assert Y.yolo_satiri(5, 100, 100, 101, 140, G, H) is None             # 1 piksel genişlik: kırıntı
+assert Y.yolo_satiri(5, 100, 100, 100, 140, G, H) is None             # sıfır genişlik: kutu yok
+assert Y.yolo_satiri(5, 100, 100, 102, 140, G, H) is not None         # 2 piksel ince insan: etiketlenir (yandan görünen)
 for satir in (Y.yolo_satiri(e, 0, 0, G, H, G, H) for e in range(1, 7)):   # tüm görüntü
     assert all(0 <= float(v) <= 1 for v in satir.split()[1:])        # hepsi 0-1
-print("kenarlar: tasma kirpiliyor, ters kose, kirinti, 0-1 araligi")
+print("kenarlar: tasma kirpiliyor, ters kose, sifir boyut atiliyor, ince insan etiketleniyor, 0-1 araligi")
 
 # 5) Kamera yeri: 15 m, 45° -> 15 m güneyde; 40 m, 45° -> 40 m güneyde; 30° daha uzak
 x, y, z, *q = Y.kamera_pozu(12, -20, 15, 45)
@@ -55,4 +56,27 @@ assert set(m) == {"kaynak", "irtifa_m", "egim_derece", "hfov_derece", "lisans"} 
 assert m["irtifa_m"] == 25.0 and m["hfov_derece"] == 82.0 and "CC BY 4.0" in m["lisans"]
 assert Y.sahne_adi(15, 45) == "santiye_15m_45d"
 print("meta.json: S-5 bes alan, sahne adi")
+
+# 7) Rastgele yerleşim: alanın içinde, engellere ve birbirine değmeden
+import random                                 # tekrar üretilebilir rastgelelik
+rng = random.Random(0)
+for irtifa, egim in ((15, 30), (25, 45), (40, 60)):
+    alan = Y.gorus_alani(12, -20, irtifa, egim)
+    assert alan[0] < 12 < alan[1] and alan[2] < -20 < alan[3]          # bakılan nokta alanın içinde
+    for _ in range(300):
+        dolu = list(Y.ENGELLER) + [Y.INSAN_YOLU]
+        for yaricap in (4.0, 1.0):                                       # kamyon, bisiklet
+            yer = Y.rastgele_yer(rng, alan, yaricap, dolu)
+            if yer is None:
+                continue
+            x, y, yon = yer
+            assert alan[0] <= x <= alan[1] and alan[2] <= y <= alan[3]
+            assert not Y.ortusur(x, y, yaricap, dolu, 1.0)              # binaya / öbür nesneye değmiyor
+            assert not Y.ortusur(x, y, yaricap, [Y.INSAN_YOLU], 0.0)    # insanın yürüdüğü şeride konmuyor
+            dolu.append((x, y, 2 * yaricap, 2 * yaricap))               # sonraki nesne buna da değmesin
+assert Y.rastgele_yer(rng, (15, 15.1, 8, 8.1), 1.0, Y.ENGELLER) is None   # binanın içinde yer yok
+x, y, z, yon = Y.vinc_kolu(0.0)
+assert (x, y, z, yon) == (40.0, 5.0, 24.5, 0.0)                         # santiye.sdf'teki ilk durum
+assert math.isclose(math.dist((x, y), Y.VINC_MERKEZ), 10.0)
+print("rastgele yerlesim: alan icinde, engele ve birbirine degmiyor; vinc kolu kule cevresinde")
 print("TAMAM")

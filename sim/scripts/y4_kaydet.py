@@ -1,20 +1,23 @@
 """
 Y-4 (Kerem -> Yağmur, S-5): Gazebo şantiyesinden otomatik etiketli görüntü kaydet. YALNIZCA SİMÜLASYON.
 
-y4_kamera'yı her (irtifa, eğim) için bakış noktasının güneyine koyar, renkli görüntüyü ve kutu kamerasının
-kutularını aynı zaman damgasından eşleştirir, S-5 biçiminde yazar:
+Dünya: santiye_y4 (python sim/scripts/y4_dunya.py ile santiye.sdf'ten üretilir; kamyon, vinç kolu, bisiklet etiketli
+sabit model). Her (irtifa, eğim) için y4_kamera bakış noktasının güneyine konur. Her kareden önce kamyon, bisiklet ve
+vinç kolu rastgele yerlere taşınır (binalara değmeden), birkaç kare beklenir, sonra renkli görüntü ile kutu kamerasının
+kutuları aynı zaman damgasından eşleştirilip S-5 biçiminde yazılır:
   veri/gazebo/<sahne>/images/<sahne>_00000.png + labels/<sahne>_00000.txt + meta.json
-  veri/gazebo/<sahne>/kontrol/  kutular çizilmiş kopyalar (göz kontrolü için; Yağmur'a gitmez)
+  veri/gazebo/<sahne>/kontrol/  kutular YOLO satırından geri çizilmiş kopyalar (göz kontrolü; Yağmur'a gitmez)
 veri/*/ .gitignore'da: görüntüler depoya girmez (S-5).
 
-Çalıştır (PX4 + Gazebo px4sim ile açıkken, ROS kütüphaneleri olmadan):
-  env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 --egim 45 --adet 10
+Çalıştır (Gazebo "px4sim santiye_y4" ile açıkken, ROS kütüphaneleri olmadan):
+  env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 --egim 45 --adet 5 --onek deneme
   env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 25 40 --egim 30 45 60 --adet 30
-  env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --bak 65 0 --onek yol ...   # kamyon + bisiklet yolu
 """
 import argparse                               # komut satırı
 import json                                   # meta.json
+import math                                   # yön açısı
 import os                                     # klasörler
+import random                                 # rastgele yerleşim
 import sys                                    # içe aktarma yolu
 import threading                              # Gazebo geri çağrıları ayrı iş parçacığında gelir
 import time                                   # bekleme
@@ -31,10 +34,12 @@ BURASI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BURASI, ".."))                       # sim/y4_etiket.py
 import y4_etiket as Y                         # ROS'suz hesaplar (testli)
 
-DUNYA = "santiye"                             # santiye.sdf'teki dünya adı
-MODEL = "y4_kamera"                           # taşınacak kamera modeli
+KAMERA = "y4_kamera"                          # taşınacak kamera modeli
 T_GORUNTU, T_KUTU = "/y4/goruntu", "/y4/kutu" # santiye.sdf'teki topic'ler
-ATLA = 3                                      # kamera taşındıktan sonra atılacak eşleşme sayısı (eski yerden kalanlar)
+ATLA = 2                                      # nesneler taşındıktan sonra atılacak eşleşme (eski yerden kalan kareler)
+DENEME, BEKLE_MS = 3, 10000                   # Gazebo'ya taşıma isteği: deneme sayısı, cevap bekleme (ms)
+KARE_BEKLE_S = 30.0                           # bir kare en fazla bu kadar beklenir (s)
+NESNELER = [("y4_kamyon", 4.0, 2.0), ("y4_bisiklet", 1.0, 0.0)]     # (model, kaplama yarıçapı m, z m)
 CIKIS = os.path.join(BURASI, "..", "..", "veri", "gazebo")           # varsayılan çıkış klasörü
 RENK = [(40, 40, 230), (60, 120, 200), (60, 170, 60), (0, 200, 255), (255, 80, 200), (200, 200, 0)]   # sınıf başına (BGR)
 
@@ -43,18 +48,27 @@ def damga(baslik):
     return (baslik.stamp.sec, baslik.stamp.nsec)          # zaman damgası: iki sensörü eşleştirmek için
 
 
-class Kaydedici:
-    def __init__(self, her, kontrol):
-        self.her, self.kontrol = her, kontrol             # kaç eşleşmede bir kaydet, kontrol resmi çizilsin mi
-        self.kilit = threading.Lock()
-        self.sifirla(None, 0)
+def q_yon(yon):
+    """Sadece yön (yaw) dönüşü için kuaterniyon (w, x, y, z)."""
+    return math.cos(yon / 2), 0.0, 0.0, math.sin(yon / 2)
 
-    def sifirla(self, klasor, adet):
-        """Yeni sahneye başla."""
+
+class Kaydedici:
+    def __init__(self, kontrol):
+        self.kontrol = kontrol                            # kontrol resmi çizilsin mi
+        self.kilit = threading.Lock()
+        self.klasor, self.kayit = None, 0
+        self.goruntu, self.kutu = {}, {}                  # damga -> mesaj (eşi gelene kadar bekler)
+        self.istendi, self.atla = False, 0
+
+    def sahne(self, klasor):
         with self.kilit:
-            self.klasor, self.adet = klasor, adet
-            self.goruntu, self.kutu = {}, {}              # damga -> mesaj (eşi gelene kadar bekler)
-            self.eslesme = self.kayit = 0
+            self.klasor, self.kayit, self.istendi = klasor, 0, False
+
+    def iste(self):
+        """Nesneler taşındı: ATLA eşleşme sonra bir kare kaydet."""
+        with self.kilit:
+            self.istendi, self.atla = True, ATLA
 
     def on_goruntu(self, msg):
         with self.kilit:
@@ -69,10 +83,13 @@ class Kaydedici:
     def eslestir(self):
         for d in sorted(set(self.goruntu) & set(self.kutu)):          # ikisi de gelen kareler
             g, k = self.goruntu.pop(d), self.kutu.pop(d)
-            self.eslesme += 1
-            if (self.klasor and self.eslesme > ATLA and self.eslesme % self.her == 0
-                    and self.kayit < self.adet):
-                self.kaydet(g, k)
+            if not self.istendi:
+                continue
+            if self.atla > 0:                                          # taşımadan önceki kare olabilir
+                self.atla -= 1
+                continue
+            self.kaydet(g, k)
+            self.istendi = False
         for sozluk in (self.goruntu, self.kutu):                      # eşi hiç gelmeyenler birikmesin
             for d in sorted(sozluk)[:-10]:
                 del sozluk[d]
@@ -82,7 +99,7 @@ class Kaydedici:
         rgb = np.frombuffer(g.data, np.uint8).reshape(yuk, gen, 3)     # R8G8B8
         bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)                     # OpenCV BGR yazar
         satirlar = []
-        for a in k.annotated_box:                                      # 0 olan alanlar mesajda yok sayılır: varsayılan 0
+        for a in k.annotated_box:                                      # 0 olan alanlar mesajda yok: varsayılan 0
             b = a.box
             s = Y.yolo_satiri(a.label, b.min_corner.x, b.min_corner.y, b.max_corner.x, b.max_corner.y, gen, yuk)
             if s:
@@ -92,7 +109,7 @@ class Kaydedici:
         with open(os.path.join(self.klasor, "labels", ad + ".txt"), "w") as f:   # boş dosya = arka plan örneği
             f.write("".join(s + "\n" for s in satirlar))
         if self.kontrol:
-            for s in satirlar:                                         # kutuyu YOLO satırından geri çiz: çeviri de denetlenir
+            for s in satirlar:                                         # YOLO satırından geri çiz: çeviri de denetlenir
                 c, xc, yc, w, h = s.split()
                 c, xc, yc, w, h = int(c), float(xc) * gen, float(yc) * yuk, float(w) * gen, float(h) * yuk
                 p0, p1 = (int(xc - w / 2), int(yc - h / 2)), (int(xc + w / 2), int(yc + h / 2))
@@ -102,14 +119,35 @@ class Kaydedici:
         self.kayit += 1
 
 
-def kamerayi_koy(node, x, y, z, qw, qx, qy, qz):
-    """y4_kamera'yı Gazebo'da taşı. Başarılıysa True."""
+def tasi(node, dunya, ad, x, y, z, qw, qx, qy, qz):
+    """Bir modeli Gazebo'da taşı. Simülasyon yoğunken cevap gecikebilir: birkaç kez dene. Başarılıysa True."""
     istek = Pose()
-    istek.name = MODEL
+    istek.name = ad
     istek.position.x, istek.position.y, istek.position.z = x, y, z
     istek.orientation.w, istek.orientation.x, istek.orientation.y, istek.orientation.z = qw, qx, qy, qz
-    ok, cevap = node.request(f"/world/{DUNYA}/set_pose", istek, Pose, Boolean, 3000)   # kontrol et: imza
-    return bool(ok and cevap.data)
+    for i in range(DENEME):
+        ok, cevap = node.request(f"/world/{dunya}/set_pose", istek, Pose, Boolean, BEKLE_MS)
+        if ok and cevap.data:
+            return True
+        print(f"  {ad} tasinamadi, tekrar deneniyor ({i + 1}/{DENEME})")
+        time.sleep(1.0)
+    return False
+
+
+def nesneleri_dagit(node, dunya, rng, alan):
+    """Kamyon ve bisikleti alanda rastgele yerlere, vinç kolunu rastgele açıya koy. Yer bulunamayan alan dışına gider."""
+    dolu = list(Y.ENGELLER) + [Y.INSAN_YOLU]                            # binalar + insanın yürüdüğü şerit
+    for ad, yaricap, z in NESNELER:
+        yer = Y.rastgele_yer(rng, alan, yaricap, dolu)
+        if yer is None:
+            x, y, yon = 500.0, 500.0, 0.0                              # bu karede görünmesin
+        else:
+            x, y, yon = yer
+            dolu.append((x, y, 2 * yaricap, 2 * yaricap))             # sonraki nesne buna değmesin
+        if not tasi(node, dunya, ad, x, y, z, *q_yon(yon)):
+            return False
+    x, y, z, yon = Y.vinc_kolu(rng.uniform(-math.pi, math.pi))
+    return tasi(node, dunya, "y4_vinc_kol", x, y, z, *q_yon(yon))
 
 
 def main():
@@ -119,14 +157,15 @@ def main():
     ap.add_argument("--bak", type=float, nargs=2, default=[12.0, -20.0], help="bakılan yer noktası x y (m)")
     ap.add_argument("--onek", default="santiye", help="sahne adının başı")
     ap.add_argument("--adet", type=int, default=30, help="sahne başına görüntü sayısı")
-    ap.add_argument("--her", type=int, default=5, help="kaç eşleşmede bir kaydet (5 Hz'de 5 = saniyede 1)")
+    ap.add_argument("--dunya", default="santiye_y4", help="Gazebo dünya adı")
+    ap.add_argument("--tohum", type=int, default=0, help="rastgele yerleşim tohumu (aynı tohum = aynı veri)")
     ap.add_argument("--cikis", default=CIKIS, help="veri/gazebo klasörü")
     ap.add_argument("--kontrolsuz", action="store_true", help="kutular çizilmiş kontrol resimlerini yazma")
-    ap.add_argument("--zaman_asimi", type=float, default=300.0, help="bir sahne en fazla kaç saniye sürsün (s)")
     a = ap.parse_args()
 
     node = Node()
-    k = Kaydedici(a.her, not a.kontrolsuz)
+    rng = random.Random(a.tohum)
+    k = Kaydedici(not a.kontrolsuz)
     assert node.subscribe(Image, T_GORUNTU, k.on_goruntu), T_GORUNTU
     assert node.subscribe(AnnotatedAxisAligned2DBox_V, T_KUTU, k.on_kutu), T_KUTU
 
@@ -138,13 +177,22 @@ def main():
                 os.makedirs(os.path.join(klasor, alt), exist_ok=True)
             with open(os.path.join(klasor, "meta.json"), "w", encoding="utf-8") as f:
                 json.dump(Y.meta(irtifa, egim), f, ensure_ascii=False, indent=1)
-            if not kamerayi_koy(node, *Y.kamera_pozu(*a.bak, irtifa, egim)):
-                print(f"HATA: {MODEL} tasinamadi (Gazebo acik mi, dunya adi {DUNYA} mi?)")
+            if not tasi(node, a.dunya, KAMERA, *Y.kamera_pozu(*a.bak, irtifa, egim)):
+                print(f"HATA: {sahne}: {KAMERA} tasinamadi (Gazebo acik mi, dunya adi {a.dunya} mi? "
+                      f"bak: gz service -l | grep set_pose)")
                 return 1
-            k.sifirla(klasor, a.adet)
-            bas = time.time()
-            while k.kayit < a.adet and time.time() - bas < a.zaman_asimi:
-                time.sleep(0.5)
+            alan = Y.gorus_alani(*a.bak, irtifa, egim)
+            k.sahne(klasor)
+            for i in range(a.adet):
+                if not nesneleri_dagit(node, a.dunya, rng, alan):
+                    print(f"HATA: {sahne}: nesneler tasinamadi")
+                    return 1
+                k.iste()
+                bas = time.time()
+                while k.kayit <= i and time.time() - bas < KARE_BEKLE_S:
+                    time.sleep(0.05)
+                if k.kayit <= i:
+                    print(f"  {sahne}: kare {i} gelmedi (kamera yayin yapiyor mu?)")
             print(f"{sahne}: {k.kayit}/{a.adet} goruntu -> {klasor}")
     return 0
 
