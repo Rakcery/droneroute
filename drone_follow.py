@@ -8,6 +8,7 @@ VARIS = 0.3                                   # hedefe bu kadar yaklaşınca "va
 ARAMA = 2.0                                   # en yakın noktayı ararken lookahead'in kaç katı ileriye bakılır (kat)
 L_MIN = 0.5                                   # yavaşken havucun en yakın mesafesi (m)
 V_MIN = 0.3                                   # en düşük takip hızı: kalkışta ve hedefe yaklaşırken (m/s)
+DT = 0.05                                     # px4_bridge target()'ı bu aralıkla çağırır (s, S-3: 20 Hz)
 
 def izdusum(p, a, b):
     """p noktasının a-b parçası üzerindeki en yakın yeri: t (0 = a'da, 1 = b'de)."""
@@ -80,4 +81,21 @@ class PurePursuit:
         if math.dist(havuc[:3], son[:3]) < 1e-9 and math.dist(pos[:3], son[:3]) <= VARIS:   # havuç hedefte ve drone çok yakın
             self.done = True                                 # vardık
             return (son[0], son[1], son[2], 0.0)             # hedefte dur
-        return (havuc[0], havuc[1], havuc[2], max(self.golge[3], V_MIN))   # havuca, gölgenin hızıyla (en az V_MIN)
+        return (havuc[0], havuc[1], havuc[2], max(self.onde_hiz(), V_MIN))   # havuca, bir adım sonraki hızla (en az V_MIN)
+
+    def onde_hiz(self):
+        """Gölgeden bir çağrı (DT) sonra varılacak yerdeki planlı hız. Gölgenin kendi hızı verilseydi, her karede
+        yeniden planlanan rotada (ilk nokta = anlık hız) komut hep anlık hıza eşit kalır, drone hiç hızlanamazdı."""
+        if len(self.wps) == 1:                                   # tek noktalı rota: ilerisi yok
+            return self.wps[0][3]                                # o noktanın hızı (target en az V_MIN yapar)
+        w, j, p = self.wps, self.i, self.golge                  # rota, drone'un parçası, gölge
+        kalan = max(p[3], V_MIN) * DT                            # bir adımda alınacak yol (m)
+        while True:
+            d = math.dist(p[:3], w[j + 1][:3])                   # parçanın sonuna kalan mesafe
+            if d >= kalan:                                       # o yer bu parçanın içinde
+                return ara_nokta(p, w[j + 1], kalan / d)[3]      # oradaki hız
+            kalan -= d                                           # parçayı bitir
+            j += 1                                               # sonraki parça
+            if j >= len(w) - 1:                                  # rota bitti
+                return w[-1][3]                                  # son noktanın hızı (0)
+            p = w[j]                                             # yeni parçanın başı
