@@ -64,6 +64,19 @@ except TypeError:
     pass                                                       # beklenen: hemen hata
 print("kalkis verilmezse hata veriyor")
 
+# 5b) İleri besleme hızı (K-4, S-3 v1.3): target()'ın v'si PX4'e hız olarak gider
+assert yakin(codec.hiz_enu((0, 0, 5), (3, 4, 5), 2.0), (1.2, 1.6, 0.0))   # 3-4-5 üçgeni: yön (0.6, 0.8), boy 2
+assert codec.hiz_enu((1, 1, 5), (1, 1, 5), 2.0) == (0.0, 0.0, 0.0)       # hedefin üstünde: dur
+assert codec.hiz_enu((0, 0, 5), (3, 4, 5), 0.0) == (0.0, 0.0, 0.0)       # hız 0: dur
+v = codec.hiz_enu((0, 0, 5), (10, 0, 5), 2.5)                           # tam doğuya 2.5 m/s
+assert yakin(codec.enu_to_ned(*v, (0.0, 0.0)), (0.0, 2.5, -0.0))        # NED'de sadece "doğu" (hız bir yön, kalkış çıkmaz)
+for _ in range(1000):
+    a = tuple(rng.uniform(-50, 50) for _ in range(3))
+    b = tuple(rng.uniform(-50, 50) for _ in range(3))
+    h = rng.uniform(0.1, 3.0)
+    assert abs(math.sqrt(sum(c * c for c in codec.hiz_enu(a, b, h))) - h) < 1e-9   # boyu hep verilen hız
+print("ileri besleme hizi: yon, boy, dur, NED donusumu + 1000 rastgele")
+
 # 6) Güvenlik bekçisi (S-4). Zaman elle ilerletilir; node 20 Hz'de sorar gibi her 0.05 s'de bir durum() çağrılır.
 from droneroute_ros.guvenlik import Bekci     # test edilen sınıf
 

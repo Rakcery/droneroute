@@ -10,10 +10,13 @@ Girdi:  /fmu/out/vehicle_odometry   (px4_msgs/VehicleOdometry, NED)   drone'un k
 
 Her tur (20 Hz): kalp atışı -> bekçiye sor -> NORMAL: takipten hedef, BEKLE: olduğun yerde dur, EVE_DON: eve dön (bir kez).
 Kalkış (offboard + arm) bekçi ilk kez NORMAL deyince: rota ve kamera yokken drone yerden kalkmaz.
-Algoritma yok: çeviri codec.py'de, güvenlik guvenlik.py'de, takip drone_follow.py / sahte_veri.py'de. Node sadece kablo.
-Parametreler: hucre_m (hücre boyu, m; Gazebo 2.0), takip (sahte | pp), hiz (rota hızı, m/s)
+Rota hızları (S-3 v1.3): noktalara sabit hız yazılmaz, drone_smooth.speed_profile hesaplar (virajda yavaş, ivme
+sınırlı). Rota saniyede ~20 kez yeniden geldiği için ilk noktanın hızı drone'un anlık hızıdır (v0); kalkışta bu ~0.
+Algoritma yok: çeviri codec.py'de, güvenlik guvenlik.py'de, hız planı drone_smooth.py'de, takip drone_follow.py /
+sahte_veri.py'de. Node sadece kablo.
+Parametreler: hucre_m (hücre boyu, m; Gazebo 2.0), takip (sahte | pp)
 """
-import math                                   # yön açısı
+import math                                   # yön açısı, hız büyüklüğü
 
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid, Path
@@ -22,12 +25,14 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 
+from drone_smooth import V_MAX, speed_profile    # S-3 hız planı (Enes, E-3 / v1.3)
 from droneroute_ros import codec
 from droneroute_ros.guvenlik import Bekci
 from droneroute_ros.ros_util import FRAME_ID, spin
 
 HZ = 20.0                                     # döngü hızı (Hz): S-3 takip 20 Hz, PX4 en az 2 Hz kalp atışı ister
 ISINMA_S = 1.0                                # offboard'dan önce kaç saniye kalp atışı (s), K-2
+YAKLASMA_M = 2.0                              # hedefe bu kadar yakınsa hız değil konum gönder: PX4 yavaşlayıp üstünde durur (m)
 
 PX4_QOS = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT,      # PX4 böyle yayınlar (K-2)
                      durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -54,13 +59,14 @@ class Px4BridgeNode(Node):
         super().__init__("px4_bridge")
         self.res = self.declare_parameter("hucre_m", 2.0).value      # Gazebo hücre boyu (m)
         takip = self.declare_parameter("takip", "sahte").value       # sahte | pp
-        self.hiz = self.declare_parameter("hiz", 2.0).value          # rota hızı (m/s); E-3 hız planı gelene kadar sabit
         self.kalkis = codec.kalkis_xy(self.res)                      # kalkışın haritadaki yeri: 2 m -> (3, 27)
         self.takip = takipci(takip)
         self.bekci = Bekci()
         self.pos = None                       # drone konumu (ENU, metre); PX4'ten gelmeden bilinmiyor
         self.yaw = 0.0                        # drone yönü (ENU, radyan)
-        self.tur = 0                          # kaç tur döndük
+        self.hiz_anlik = 0.0                  # drone'un hızının büyüklüğü (m/s); yerdeyken 0
+        self.rota_sonu = None                 # son gelen rotanın hedef noktası (ENU)
+        self.tur = 0                         # kaç tur döndük
         self.ucuyor = False                   # offboard + arm gönderildi mi
         self.eve_gonderildi = False           # eve dönüş komutu gitti mi (bir kez)
         self.dur_noktasi = None               # BEKLE'ye girdiğimiz nokta (ENU)
@@ -75,7 +81,7 @@ class Px4BridgeNode(Node):
         self.create_subscription(Path, "/plan/path", self.on_path, 5)
         self.create_subscription(OccupancyGrid, "/obstacles/grid", self.on_grid, 5)
         self.create_timer(1.0 / HZ, self.tik)                       # 20 Hz döngü
-        self.get_logger().info(f"hucre_m={self.res} kalkis={self.kalkis} takip={takip} hiz={self.hiz}")
+        self.get_logger().info(f"hucre_m={self.res} kalkis={self.kalkis} takip={takip} V_MAX={V_MAX}")
 
     def simdi(self):
         return self.get_clock().now().nanoseconds / 1e9              # saniye (use_sim_time ile Gazebo saati)
@@ -87,18 +93,20 @@ class Px4BridgeNode(Node):
             return                                                   # eski değeri koru
         self.pos = codec.ned_to_enu(n, e, d, self.kalkis)            # haritaya çevir
         self.yaw = codec.yaw_ned_to_enu(yaw_q(msg.q))                # yönü de çevir
+        vx, vy, vz = (float(v) for v in msg.velocity)                # PX4 hızı (NED, m/s)
+        if not any(math.isnan(v) for v in (vx, vy, vz)):             # hız tahmini varsa
+            self.hiz_anlik = math.sqrt(vx * vx + vy * vy + vz * vz)  # hızın büyüklüğü (m/s): okun boyu
 
     def on_grid(self, _msg):
         self.bekci.kamera_geldi(self.simdi())                        # kamera + algı canlı
 
     def on_path(self, msg):
-        noktalar = [(p.pose.position.x, p.pose.position.y, p.pose.position.z, self.hiz) for p in msg.poses]
-        if noktalar:                                                 # S-3: ilk ve son noktada hız 0
-            noktalar[0] = (*noktalar[0][:3], 0.0)
-            noktalar[-1] = (*noktalar[-1][:3], 0.0)
+        noktalar = [(p.pose.position.x, p.pose.position.y, p.pose.position.z) for p in msg.poses]   # metre (ENU)
         self.bekci.rota_geldi(self.simdi(), bos=len(noktalar) < 2)   # tek nokta = gidilecek yol yok
         if len(noktalar) >= 2:
-            self.takip.set_path(noktalar)                            # takip denetleyicisine ver
+            self.rota_sonu = noktalar[-1]                            # hedef: son 2 m'de konumla yaklaşılacak
+            v0 = min(self.hiz_anlik, V_MAX)                          # S-3 v1.3: ilk nokta = anlık hız (kalkışta ~0)
+            self.takip.set_path(speed_profile(noktalar, v0=v0))      # hızları hız planı hesaplar, son nokta 0
 
     # ---------------- 20 Hz döngü ----------------
     def tik(self):
@@ -121,7 +129,7 @@ class Px4BridgeNode(Node):
             self.son_durum = durum
 
     def hedef_sec(self, durum):
-        """Bu turda PX4'e gidecek nokta (ENU) ya da None (hiçbir nokta gönderme)."""
+        """Bu turda PX4'e gidecek (x, y, z, v): nokta (ENU) ve o noktadaki hız (m/s); None = hiçbir şey gönderme."""
         if durum == "EVE_DON":
             if self.ucuyor and not self.eve_gonderildi:
                 self.komut(VehicleCommand.VEHICLE_CMD_NAV_RETURN_TO_LAUNCH)          # PX4 eve dönüş, bir kez
@@ -131,10 +139,12 @@ class Px4BridgeNode(Node):
         if durum == "BEKLE" or not self.ucuyor:
             if self.dur_noktasi is None:
                 self.dur_noktasi = self.pos                          # girdiğimiz yerde dur
-            return self.dur_noktasi
+            return (*self.dur_noktasi, 0.0)                          # hız 0: dur
         self.dur_noktasi = None                                      # NORMAL: bekleme noktasını unut
-        hedef = self.takip.target(self.pos)                          # S-3: drone konumu -> gidilecek nokta
-        return self.pos if hedef is None else hedef[:3]              # rota bitti/yoksa olduğun yerde dur
+        if self.rota_sonu is not None and math.dist(self.pos, self.rota_sonu) < YAKLASMA_M:
+            return (*self.rota_sonu, 0.0)                            # hedefe yakın: konumla yaklaş ve dur (dolanmasın)
+        hedef = self.takip.target(self.pos)                          # S-3: drone konumu -> (x, y, z, v)
+        return (*self.pos, 0.0) if hedef is None else hedef          # rota bitti/yoksa olduğun yerde dur
 
     # ---------------- PX4'e çıktılar ----------------
     def zaman_us(self):
@@ -146,10 +156,19 @@ class Px4BridgeNode(Node):
         msg.position = True                                          # konumla yönetiyoruz
         self.pub_mod.publish(msg)
 
-    def hedef_gonder(self, p):
+    def hedef_gonder(self, h):
+        """h = (x, y, z, v). v > 0: takip, sadece hız (havuca doğru, v büyüklüğünde). v = 0: o noktada dur (konum)."""
+        p, hiz = h[:3], h[3]                                         # nokta (ENU) ve hız (m/s)
+        nan3 = [float("nan")] * 3                                    # PX4: NaN = bu alanı kullanma
         msg = TrajectorySetpoint()
         msg.timestamp = self.zaman_us()
-        msg.position = [float(v) for v in codec.enu_to_ned(*p, self.kalkis)]   # haritadan PX4'e
+        if hiz > 0:                                                  # takip: konum verilmez, yoksa hız iki kez sayılır
+            vel = codec.hiz_enu(self.pos, p, hiz)                    # drone'dan havuca doğru, hiz büyüklüğünde (ENU)
+            msg.position = nan3
+            msg.velocity = [float(v) for v in codec.enu_to_ned(*vel, (0.0, 0.0))]  # hız bir yön: kalkış çıkarılmaz
+        else:                                                        # dur: konum kontrolü, noktada sabit
+            msg.position = [float(v) for v in codec.enu_to_ned(*p, self.kalkis)]   # haritadan PX4'e
+            msg.velocity = nan3
         msg.yaw = float("nan")                                       # yönü PX4'e bırak (kontrol et: yaw sabit kalmalı)
         self.pub_nokta.publish(msg)
 
