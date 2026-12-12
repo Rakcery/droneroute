@@ -1,4 +1,4 @@
-# sim: PX4 + Gazebo simülasyonu (K-2, K-3, K-4)
+# sim: PX4 + Gazebo simülasyonu (K-2, K-3, K-4, Y-4)
 
 **Yalnızca simülasyon (SITL).** Buradaki hiçbir şey gerçek bir drone'a bağlanmak için değildir. Gerçek uçuş konusu Lider'in L-9 araştırmasıdır (SHGM kuralları, danışman onayı).
 
@@ -15,6 +15,8 @@ PX4'ü hep `px4sim` ile başlat (adım 5): ROS kütüphaneleri olmadan, takip ka
 | `../launch/gazebo.launch.py` | K-3. Köprü (kamera + saat) + algılama + planlama + görsel, Gazebo saatiyle. K-4: `ucus:=true` ile px4_bridge |
 | `../droneroute_ros/px4_bridge_node.py` | K-4. Planlayıcı (ENU) ↔ PX4 (NED): `/px4/pose`, `/safety/state`, 20 Hz hedef nokta |
 | `../droneroute_ros/guvenlik.py` | K-4. Güvenlik bekçisi (NORMAL / BEKLE / EVE_DON), ROS'suz |
+| `worlds/santiye_y4.sdf` | Y-4. Etiketli görüntü dünyası. **Üretilir**: `python sim/scripts/y4_dunya.py` (elle değiştirme) |
+| `y4_etiket.py`, `scripts/y4_kaydet.py` | Y-4. Gazebo kutusu → YOLO etiketi (ROS'suz, testli) ve kaydedici |
 
 # K-2: kalk, bekle, in
 
@@ -196,3 +198,45 @@ Tasarım kararları (PR'da İdris'e soruldu):
 ## Ölçümler
 
 `sonuclar/k-4_px4_bridge.csv` (S-6): BEKLE → EVE_DON 13,7 s gerçek saat (= 10 s Gazebo saati, RTF ~0,73), eve dönüş komutu 1 kez; takip hızı sahte 1,7 m/s, pp 0,5 m/s.
+
+# Y-4: Gazebo'dan etiketli görüntü (Kerem → Yağmur, S-5)
+
+## Çalıştır
+
+Bir kere: Y-4 dünyasını üret ve PX4'e tanıt.
+
+```bash
+python3 sim/scripts/y4_dunya.py                    # santiye.sdf -> santiye_y4.sdf (şantiye değişince tekrar)
+ln -s <PROJE_YOLU>/sim/worlds/santiye_y4.sdf ~/PX4-Autopilot/Tools/simulation/gz/worlds/santiye_y4.sdf
+```
+
+```bash
+px4sim santiye_y4                                  # 1: Gazebo, Y-4 dünyası
+```
+```bash
+env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 25 40 --egim 30 45 60 --adet 30   # 2
+```
+
+Çıktı: `veri/gazebo/<sahne>/images/*.png`, `labels/*.txt` (YOLO kutu), `meta.json`; `kontrol/` kutular çizilmiş kopyalar (göz kontrolü, teslim edilmez). `veri/*/` depoya girmez. `--tohum` aynıysa aynı veri üretilir; `--bak x y --onek ad` başka bir yere bakar.
+
+Test: `python tests/test_y4_etiket.py` (etiket çevirisi, kamera yeri, meta.json, rastgele yerleşim).
+
+## Nasıl çalışıyor
+
+- Her nesnede Gazebo `Label` eklentisi: etiket = S-5 sınıfı + 1 (vinç 1, bina 2, ağaç 3, araç 4, insan 5). Depo `bina`, bisiklet ve kamyon `arac`.
+- `y4_kamera`: aynı yerde renkli kamera + kutu kamerası (`boundingbox_camera`, 2D), 880 × 616, 82°, 5 Hz. Her (irtifa, eğim) için bakış noktasının güneyine taşınır (`set_pose`).
+- Her kareden önce kamyon ve bisiklet görüş alanında rastgele yerlere (binalara, birbirine ve insanın yürüdüğü şeride değmeden), vinç kolu rastgele açıya konur; 2 kare beklenir; görüntü ve kutular aynı zaman damgasından eşleştirilir.
+- Kutu kamerası yalnızca **görünen** nesneyi kutular: aracın arkasında kalan insan etiketlenmez (doğru). Küçük nesneler de etiketlenir (1 piksel ve üstü): görünen ama etiketsiz nesne modele "arka plan" öğretir. Küçükleri ayıklamak eğitimin işi.
+
+## Neden ayrı dünya (`santiye_y4.sdf`)?
+
+Gazebo'nun `Label` eklentisi **derisiz oyuncuları** (kutu şeklindeki `<actor>`: kamyon, vinç kolu, bisiklet) etiketlemiyor; ne oyuncuya ne `<visual>`'a takınca. Bunlar görüntüde etiketsiz kalıyordu. Y-4 dünyasında bu üçü etiketli **sabit model**; kaydedici onları her karede taşır. İnsan derili oyuncu, etiketleniyor ve yürüyor. K-3/K-4 uçuşları `santiye.sdf` ile değişmeden çalışır. Bisiklet `<include>` ile Fuel modelinin tamamından gelir, deseni (`bike.png`) de yüklenir.
+
+## İlk set (tohum 0, 9 sahne × 30)
+
+270 görüntü. Etiket: bina 450, araç 500, vinç 321, ağaç 270, insan 268 (2 karede insan aracın arkasında), kuş 0. İnsan boyu (piksel, ortanca): 15 m'de 27-49, 25 m'de 15-28, 40 m'de 9-17. Araç en küçük 2 piksel (40 m, 30°, uzak bisiklet).
+
+## Kısıtlar
+
+- Tek insan modeli, hep yürüyor; düz gri zemin; kuş ve motosiklet yok (Fuel'de motosiklet modeli bulunmuyor). Çeşitlilik ikinci turda (Fuel'de başka insan modelleri, zemin dokusu).
+- 40 m / 30° sahnelerinde nesneler çok küçük (insan ~9 piksel): modelin sınırını ölçmek için iyi, eğitimde ağırlığına Yağmur karar verir.
