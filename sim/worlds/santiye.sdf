@@ -91,6 +91,7 @@
       <elevation>0</elevation>
     </spherical_coordinates>
         <model name="bina_1">                              <!-- bir bina -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>2</label></plugin>   <!-- S-5: bina (sınıf 1) + 1 -->
       <static>true</static>                            <!-- yerinden oynamaz, fizik onu itmez -->
       <pose>15 8 10 0 0 0</pose>                     <!-- merkez x y z (m), dönüş (rad) -->
       <link name="govde">
@@ -104,6 +105,7 @@
       </link>
     </model>
         <model name="depo_1">                              <!-- alçak depo -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>2</label></plugin>   <!-- S-5: bina (sınıf 1) + 1 -->
       <static>true</static>                            <!-- yerinden oynamaz -->
       <pose>45 -15 1.5 0 0 0</pose>                   <!-- merkez x y z (m) -->
       <link name="govde">
@@ -117,6 +119,7 @@
       </link>
     </model>
         <model name="agac_1">                              <!-- ağaç: kuşbakışı yeşil daire -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>3</label></plugin>   <!-- S-5: agac (sınıf 2) + 1 -->
       <static>true</static>                            <!-- yerinden oynamaz -->
       <pose>28 -10 4 0 0 0</pose>                      <!-- 8 m boyun yarısı: z = 4 -->
       <link name="govde">
@@ -130,6 +133,7 @@
       </link>
     </model>
         <actor name="kamyon_1">                                  <!-- hareketli kamyon -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>4</label></plugin>   <!-- S-5: arac (sınıf 3) + 1 -->
       <link name="govde">
         <visual name="v">                                    <!-- 8 m uzun, 3 m geniş, 4 m yüksek -->
           <geometry><box><size>8 3 4</size></box></geometry>
@@ -149,6 +153,7 @@
       </script>
     </actor>
     <model name="vinc_kule">                           <!-- vincin kulesi -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>1</label></plugin>   <!-- S-5: vinc (sınıf 0) + 1 -->
       <static>true</static>                            <!-- yerinden oynamaz -->
       <pose>30 5 12.5 0 0 0</pose>                     <!-- 25 m boyun yarısı: z = 12.5 -->
       <link name="govde">
@@ -162,6 +167,7 @@
       </link>
     </model>
     <actor name="vinc_kol">                                  <!-- kulenin etrafında dönen kol -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>1</label></plugin>   <!-- S-5: vinc (sınıf 0) + 1 -->
       <link name="kol">
         <pose>10 0 0 0 0 0</pose>                            <!-- kol, dönme noktasından 10 m ileride -->
         <visual name="v">                                    <!-- 20 m uzun, 1 m geniş, 1 m kalın -->
@@ -182,6 +188,7 @@
       </script>
     </actor>
         <actor name="insan_1">                                   <!-- yürüyen insan (Y-4: sınıf 4) -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>5</label></plugin>   <!-- S-5: insan (sınıf 4) + 1 -->
       <skin>                                                 <!-- görünüş: hazır insan modeli -->
         <filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename>
         <scale>1.0</scale>
@@ -203,6 +210,7 @@
       </script>
     </actor>
         <actor name="bisiklet_1">                                <!-- Y-4: sınıf 3 (arac), Gazebo etiketi 4 -->
+      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>4</label></plugin>   <!-- S-5: arac (sınıf 3) + 1 -->
       <link name="govde">
         <visual name="v">
           <pose>0 0 0 1.5708 0 0</pose>                      <!-- modelin kendi duruşu (Fuel modelindeki gibi) -->
