@@ -24,9 +24,11 @@ Biçim: Arayüz Sözleşmesi **S-5** (`docs/SOZLESME.md`). Kontrol: `python tool
 | **Semantic Drone Dataset** (TU Graz) | 400 eğitim görüntüsü, 20 sınıflı segmentasyon | Tepeden (nadir), 5-30 m | bina (roof), agac, arac, insan | Sadece ticari olmayan kullanım (araştırma, eğitim); atıf zorunlu; indirmek için form. **Dağıtım kısıtlı: sadece ekip içi, dışarıya paylaşılmaz** | Kullanılamıyor: dosya sunucusu ve iletişim adresi kapalı (Kasım 2026); açılırsa eklenir |
 | **VisDrone2019-DET** | 8 629 görüntü, 10 sınıflı kutu | Çeşitli, tepeden/eğik | arac, insan | Resmi depoda açık lisans yok, araştırma amaçlı yayımlanmış; dağıtımlarda CC BY-NC-SA 3.0 olarak geçiyor | **Eğitime girmez:** bina/ağaç resimde var ama etiketsiz, modele "arka plan" diye öğretir. Sadece araç/insan ölçümü için (`--visdrone`) |
 | **Kampüs çekimleri** | Kendi videolarımız | Eğik | hepsi | Bizim (`ic-kullanim`); yüz/plaka varsa bulanıklaştır | Y-5'te |
-| **Gazebo** (Kerem, Hafta 8+) | Otomatik etiketli sim görüntüsü | Eğik kamera | hepsi | Bizim | Y-4'te |
+| **Gazebo** (Kerem, Y-4, PR #39) | Otomatik etiketli sim görüntüsü, 15 sahne × 30 = 450 (880×616) | Eğik 30/45/60° ve tepeden 90°, 15/25/40 m | vinc, bina, agac, arac, insan (kus yok) | Sahne bizim. İnsan modeli (Gazebo Fuel `Mingfei/actor`) ve bisiklet modeli (Gazebo Fuel `athackst/bicycle`) **CC BY 4.0, atıf zorunlu** | **Hepsi eğitimde.** İlk set kutu etiketli; eğitime girmeden önce maskeli (çokgen) olarak yeniden üretilecek (aşağıda Açık konular) |
 
 UAVid atfı: Lyu, Vosselman, Xia, Yilmaz, Yang, *UAVid: A Semantic Segmentation Dataset for UAV Imagery*, ISPRS Journal of Photogrammetry and Remote Sensing, 2020. UAVid 42 dizi içeriyor (seq1-seq42; train, val ve etiketsiz test).
+
+Gazebo'daki iki Fuel modeli CC BY 4.0: ticari kullanım dahil serbest, ama atıf her yerde zorunlu (`meta.json`'da yazılı, teknik notta da yazılacak).
 
 Üç açık veri setinin de lisansı **ticari olmayan** kullanıma izin veriyor. Kulüp projesi ve 2209-A (öğrenci araştırma projesi) bu kapsamda. Eğitilen modeli ya da görüntüleri **satılan bir ürüne koymak** bu lisanslarla olmaz. Atıflar `meta.json`'daki `kaynak` alanında ve teknik notta yazılacak.
 
@@ -49,6 +51,7 @@ Bizim altı sınıfa eşlenmeyen her şey **atılır** (etikete yazılmaz).
 | VisDrone: car, van, truck, bus, motor, bicycle, tricycle, awning-tricycle | 3 arac |
 | VisDrone: pedestrian, people | 4 insan |
 | VisDrone: ignored regions, others | atılır |
+| Gazebo: `Label` = S-5 sınıfı + 1 (kamyon, bisiklet → arac) | doğrudan, eşleme yok |
 
 Vinç ve kuş hiçbir açık sette yok: onlar kampüs/şantiye çekimlerinden ve Gazebo'dan gelecek.
 
@@ -67,6 +70,7 @@ veri/
   uavid/seq1/meta.json            ← Drive
   semantic_drone/graz/...
   visdrone/uav0000013/...
+  gazebo/santiye_15m_30d/images/santiye_15m_30d_00000.png   ← sim/scripts/y4_kaydet.py üretir (Y-4)
 ```
 
 `meta.json` örneği: `{"kaynak": "uavid", "irtifa_m": 50, "egim_derece": 45, "hfov_derece": null, "lisans": "CC BY-NC-SA 4.0"}`.
@@ -82,6 +86,10 @@ O yüzden bölme **sahne** (video dizisi) bazında yapılır, kare bazında değ
 ```
 
 Hedef oran yaklaşık %70 eğitim, %15 doğrulama, %15 test (görüntü sayısıyla). Semantic Drone tek bir alanda çekildiği için bütünüyle tek bir tarafa (eğitim) konur. `veri_kontrol.py` aynı sahnenin iki tarafta olmadığını kontrol eder.
+
+**Gazebo sahnelerinin hepsi eğitimde** (Y-4 kararı). 15 sahnenin hepsi aynı sanal şantiyeden geliyor (aynı binalar, aynı ağaç, aynı vinç); sahneye göre bölmek bile birbirine çok benzeyen kareleri iki tarafa koyar. Ayrıca amaç gerçek görüntüde başarı: doğrulama (erken durdurma) ve test gerçek görüntüyle kalır. Bu yüzden görüntü sayısıyla %70/15/15 oranı Gazebo eklenince tutmaz; oran gerçek görüntüler için geçerli. Gazebo'nun katkısı aynı test setinde `kendi_y2` (sadece UAVid) ile karşılaştırılarak ölçülür. Test setinde vinç yok: vinçteki kazanç gerçek görüntüde ölçülemez.
+
+**Kutu ve çokgen etiket aynı eğitimde olmaz.** Segmentasyon modeli (`yolo11n-seg`) eğitilirken sette hem kutu (5 sayı) hem çokgen satırı varsa Ultralytics bütün maskeleri sessizce atar (sadece uyarı basar); model maske öğrenmez, alan ölçümü anlamsızlaşır. `veri_kontrol.py` iki biçimi de geçerli sayar; eğitim defteri (`egitim/colab_ince_ayar.ipynb`, 4. hücre) karışık seti eğitime başlamadan durdurur.
 
 ## Pilot set: UAVid, 270 görüntü
 
@@ -123,6 +131,7 @@ Kontrol ettikleri: her görüntünün etiketi var mı (ve tersi), satır biçimi
 
 ## Açık konular
 
-- Kerem'in Gazebo etiketleri geldiğinde (Hafta 8) karışım oranı Y-4'te belirlenecek.
-- **Tepeden (nadir) görüntü yok.** UAVid'in hepsi eğik açı; tepeden bina/ağaç örneği Semantic Drone'dan gelecekti. Bu açık Gazebo görüntüleri (Y-4) ve kendi çekimlerimizle (Y-5) kapatılacak (Lider, 23 Kasım).
+- **Gazebo, ikinci üretim:** ilk set (PR #39) kutu etiketli. Aynı tohumlarla (0/1/2) segmentasyon kamerasıyla maskeli yeniden üretilecek (Kerem); maske `maske_cevir`'deki gibi çokgene çevrilir. Sonra çeşitlilik: başka insan modelleri, zemin dokusu. Kuş ve direk yeni karar ister.
+- Gazebo karışım oranı: maskeli set gelince `kendi_y2` ile aynı testte karşılaştırılıp belirlenecek. 40 m / 30° sahneleri (insan ~9-17 piksel) eğitimde kalır: küçük insan en zayıf yerimiz (Y-3).
+- **Tepeden (nadir) görüntü yok.** UAVid'in hepsi eğik açı; tepeden bina/ağaç örneği Semantic Drone'dan gelecekti. Bu açık Gazebo görüntüleri (Y-4) ve kendi çekimlerimizle (Y-5) kapatılacak (Lider, 23 Kasım). Gazebo'da 6 tepeden sahne var (santiye ve bina, 90°); gerçek tepeden görüntü hâlâ yok (Y-5).
 - **Direk / sokak lambası / tabela sınıfı yok.** Önizlemelerde fark edildi: UAVid bunları "clutter" sayıyor, bizim 6 sınıfımızda da karşılığı yok. Alçak uçuşta (5-10 m) gerçek çarpma riski. Öneri: S-5'e `6 direk` sınıfı (S-7 süreciyle, herkesin onayı). Veri UAVid'den çıkmaz; Gazebo (Y-4) ve kampüs çekimlerinden (Y-5) gelmeli.
