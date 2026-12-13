@@ -54,6 +54,7 @@ print("kamera yeri: 15 m/45 -> 15 m guney, 40 m/45 -> 40 m guney, 30 derece, bir
 m = Y.meta(25, 30)
 assert set(m) == {"kaynak", "irtifa_m", "egim_derece", "hfov_derece", "lisans"}   # S-5'teki beş alan
 assert m["irtifa_m"] == 25.0 and m["hfov_derece"] == 82.0 and "CC BY 4.0" in m["lisans"]
+assert m["kaynak"] == "gazebo"                                        # veri/gazebo/ klasörüyle aynı (veri/README.md)
 assert Y.sahne_adi(15, 45) == "santiye_15m_45d"
 print("meta.json: S-5 bes alan, sahne adi")
 

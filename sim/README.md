@@ -232,9 +232,15 @@ Test: `python tests/test_y4_etiket.py` (etiket çevirisi, kamera yeri, meta.json
 
 Gazebo'nun `Label` eklentisi **derisiz oyuncuları** (kutu şeklindeki `<actor>`: kamyon, vinç kolu, bisiklet) etiketlemiyor; ne oyuncuya ne `<visual>`'a takınca. Bunlar görüntüde etiketsiz kalıyordu. Y-4 dünyasında bu üçü etiketli **sabit model**; kaydedici onları her karede taşır. İnsan derili oyuncu, etiketleniyor ve yürüyor. K-3/K-4 uçuşları `santiye.sdf` ile değişmeden çalışır. Bisiklet `<include>` ile Fuel modelinin tamamından gelir, deseni (`bike.png`) de yüklenir.
 
-## İlk set (tohum 0, 9 sahne × 30)
+## İlk set (15 sahne × 30 = 450 görüntü)
 
-270 görüntü. Etiket: bina 450, araç 500, vinç 321, ağaç 270, insan 268 (2 karede insan aracın arkasında), kuş 0. İnsan boyu (piksel, ortanca): 15 m'de 27-49, 25 m'de 15-28, 40 m'de 9-17. Araç en küçük 2 piksel (40 m, 30°, uzak bisiklet).
+| Bakış noktası | Önek | Eğim | Tohum |
+|---|---|---|---|
+| İnsanın yürüdüğü yer (12, −20) | `santiye` | 30°, 45°, 60° (15 / 25 / 40 m) | 0 |
+| İnsanın yürüdüğü yer (12, −20) | `santiye` | 90° tepeden | 1 |
+| Binaların ortası (25, 0) | `bina` | 90° tepeden | 2 |
+
+Etiket: bina 630, araç 828, vinç 475, ağaç 420, insan 387, kuş 0. Tepeden sahneler `veri/README.md`'deki "tepeden bina/ağaç örneği yok" açığı için. İnsan boyu (piksel, ortanca): 15 m'de 27-49, 25 m'de 15-28, 40 m'de 9-17; araç en küçük 2 piksel. Aracın arkasında kalan insan etiketlenmez. `python tools/veri_kontrol.py veri/`: biçim hatası yok; Gazebo sahneleri `bolme.json`'a Yağmur ekler.
 
 ## Kısıtlar
 

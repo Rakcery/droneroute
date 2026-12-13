@@ -46,7 +46,8 @@ def yolo_satiri(etiket, x0, y0, x1, y1, gen, yuk):
 
 def meta(irtifa_m, egim_derece):
     """S-5 meta.json içeriği (beş alan)."""
-    return dict(kaynak="gazebo_santiye", irtifa_m=float(irtifa_m), egim_derece=float(egim_derece),
+    return dict(kaynak="gazebo",                                     # kaynak = veri/ altındaki klasör adı (veri/README.md)
+                irtifa_m=float(irtifa_m), egim_derece=float(egim_derece),
                 hfov_derece=HFOV_DERECE, lisans=LISANS)
 
 
