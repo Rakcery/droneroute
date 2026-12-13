@@ -105,6 +105,15 @@ def ned_to_enu(n, e, d, kalkis):
     return (e + kx, n + ky, -d)      # doğu -> x, kuzey -> y, aşağı -> -yukarı
 
 
+def hiz_enu(konum, hedef, hiz):
+    """PX4'e ileri besleme hızı (ENU, m/s): konumdan hedefe doğru birim ok x hiz. Çok yakınsa ya da hiz <= 0 ise dur."""
+    fark = [hedef[k] - konum[k] for k in range(3)]   # konumdan hedefe ok (m)
+    boy = math.sqrt(sum(c * c for c in fark))         # okun boyu (m)
+    if boy < 1e-3 or hiz <= 0:                        # hedefin üstündeyiz ya da durulacak
+        return (0.0, 0.0, 0.0)                        # hız yok
+    return tuple(c / boy * hiz for c in fark)         # yön (birim ok) x büyüklük
+
+
 def yaw_enu_to_ned(yaw):
     """Yön açısı (radyan): ENU'da 0 = doğu, saat yönü tersine artar; NED'de 0 = kuzey, saat yönüne artar (S-4)."""
     a = math.pi / 2 - yaw            # S-4 formülü
