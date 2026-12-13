@@ -33,7 +33,6 @@ ARGS = [  # (ad, varsayılan, tip, açıklama)
     ("goster", "true", bool, "OpenCV penceresi"),
     ("ucus", "false", bool, "K-4: px4_bridge ile PX4'ü uçur, planlayıcı gerçek konumu kullanır"),
     ("takip", "sahte", str, "K-4 takip: sahte | pp"),
-    ("hiz", "2.0", float, "K-4 rota hızı (m/s)"),
 ]
 KONUM = PythonExpression(["'px4' if '", L("ucus"), "'.lower() == 'true' else 'sim'"])   # ucus -> konum
 
@@ -60,5 +59,5 @@ def generate_launch_description():
                  parameters=[p("goster"), p("hucre_m"), SIM_SAATI]),                # planlayıcıyla aynı ölçek
             Node(package="droneroute", executable="px4_bridge_node", name="px4_bridge", output="screen",
                  condition=IfCondition(L("ucus")),                                   # sadece ucus:=true
-                 parameters=[p("hucre_m"), p("takip"), p("hiz"), SIM_SAATI]),
+                 parameters=[p("hucre_m"), p("takip"), SIM_SAATI]),                   # hızlar speed_profile'dan (v1.3)
         ])

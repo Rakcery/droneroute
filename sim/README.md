@@ -16,7 +16,7 @@ PX4'ü hep `px4sim` ile başlat (adım 5): ROS kütüphaneleri olmadan, takip ka
 | `../droneroute_ros/px4_bridge_node.py` | K-4. Planlayıcı (ENU) ↔ PX4 (NED): `/px4/pose`, `/safety/state`, 20 Hz hedef nokta |
 | `../droneroute_ros/guvenlik.py` | K-4. Güvenlik bekçisi (NORMAL / BEKLE / EVE_DON), ROS'suz |
 | `worlds/santiye_y4.sdf` | Y-4. Etiketli görüntü dünyası. **Üretilir**: `python sim/scripts/y4_dunya.py` (elle değiştirme) |
-| `y4_etiket.py`, `scripts/y4_kaydet.py` | Y-4. Gazebo kutusu → YOLO etiketi (ROS'suz, testli) ve kaydedici |
+| `y4_etiket.py`, `scripts/y4_kaydet.py` | Y-4. Gazebo panoptic maskesi → YOLO çokgeni (ROS'suz, testli) ve kaydedici |
 
 # K-2: kalk, bekle, in
 
@@ -183,7 +183,7 @@ ROS'suz test: `python tests/test_px4_bridge.py` (ENU ↔ NED, yön açısı, bek
 | `EVE_DON` | BEKLE 10 s sürdü | PX4 eve dönüş (yükselir, kalkışa döner, iner) |
 | `NORMAL` | Kamera ve rota taze, rota boş değil | Rotayı takip eder |
 
-Tasarım kararları (PR'da İdris'e soruldu):
+Tasarım kararları (İdris onayladı, #34):
 - **"Kamera geldi" haberi `/obstacles/grid`'den alınır**, ham görüntüden değil. Algı çökerse de BEKLE olur (S-4'ten biraz sıkı). Görüntü 1,6 MB; sadece saymak için okumak işlemciyi yorar.
 - **Sınırlar güvenli tarafta:** tam 1,0 s'de BEKLE, tam 10,0 s'de EVE_DON.
 - **EVE_DON geri alınmaz:** kamera ve rota geri gelse de bekçi EVE_DON'da kalır. Yeniden uçmak için node baştan açılır.
@@ -191,13 +191,15 @@ Tasarım kararları (PR'da İdris'e soruldu):
 
 ## Bilinen kısıtlar
 
-- **`takip:=pp` yavaş:** düz yolda ~0,5 m/s (sahte ~1,7 m/s). Planlayıcı rotayı her karede yeniden gönderiyor, S-3 gereği ilk noktada v = 0 olduğu için havuç hep drone'un dibinde kalıyor. Enes'le konuşuluyor (S-3'te yeniden planlamada ilk noktanın hızı).
+- **Rota hızları (S-3 v1.3):** köprü noktalara sabit hız yazmaz; `speed_profile(noktalar, v0=anlık hız)` hesaplar (en yüksek `V_MAX` = 3 m/s, virajda yavaş). Rota her karede yeniden geldiği için ilk noktanın hızı drone'un anlık hızıdır; eskiden 0 verildiğinde `takip:=pp` düz yolda ~0,5 m/s'de kalıyordu. Rota drone'un hücre merkezinden başlar (izdüşüm kuralı, v1.3).
+- **Takipte PX4'e sadece hız gider:** NORMAL'de konum `NaN`, hız = drone'dan havuca doğru × `target`'ın v'si. Konum da verilirse PX4 hızı iki kez sayar (havuca yetişme + ileri besleme) ve `V_MAX`'ı aşar (ölçüldü: 4,95 m/s). Dururken (BEKLE, kalkıştan önce, rota sonu, v = 0) konum gider, hız `NaN`. Ölçüm: pp düz yolda 0,5 → 0,73 (v0) → 2,97 m/s (sadece hız) ≈ `V_MAX`.
+- **Son 2 m konumla:** hedefe `YAKLASMA_M` (2 m, ileri bakış kadar) yakınsa hız yerine hedefin konumu gider. Sadece hızla yaklaşınca drone hedefi geçip etrafında dolanıyordu; konumla PX4 yavaşlayıp üstünde duruyor.
 - Yön (yaw) gönderilmiyor (`nan`), PX4'e bırakılıyor.
 - Planlayıcı `konum:=px4`'te drone yeni hücreye geçtikçe `set_drone` ile yeniden planlar (D* Lite'ın artımlı onarımı değil); 2 m hücrede sorun olmadı.
 
 ## Ölçümler
 
-`sonuclar/k-4_px4_bridge.csv` (S-6): BEKLE → EVE_DON 13,7 s gerçek saat (= 10 s Gazebo saati, RTF ~0,73), eve dönüş komutu 1 kez; takip hızı sahte 1,7 m/s, pp 0,5 m/s.
+`sonuclar/k-4_px4_bridge.csv` (S-6): BEKLE → EVE_DON 13,7 s gerçek saat (= 10 s Gazebo saati, RTF ~0,73), eve dönüş komutu 1 kez; takip hızı sahte 1,7 m/s; pp 0,5 m/s (v0 = 0) → 0,73 (v0 = anlık hız) → 4,95 (konum + hız, fazla) → 2,97 m/s (sadece hız).
 
 # Y-4: Gazebo'dan etiketli görüntü (Kerem → Yağmur, S-5)
 
