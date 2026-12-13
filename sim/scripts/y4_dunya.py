@@ -18,7 +18,23 @@ AD = "santiye_y4"                             # dünya adı = dosya adı (PX4 b�
 SILINECEK = ("kamyon_1", "vinc_kol", "bisiklet_1")   # derisiz oyuncular: etiket almıyor
 
 ETIKET = '<plugin filename="gz-sim-label-system" name="gz::sim::systems::Label"><label>{}</label></plugin>'
-EKLENECEK = [  # S-5: Gazebo etiketi = sınıf + 1. Başlangıç yerleri y4_kaydet tarafından her karede değiştirilir.
+KAMERA = """<model name="y4_kamera"><static>true</static>
+  <pose>12 -35 15 0 0.7854 1.5708</pose>
+  <link name="govde">
+    <sensor name="renkli" type="camera"><always_on>true</always_on><update_rate>5</update_rate><topic>y4/goruntu</topic>
+      <camera><horizontal_fov>1.431</horizontal_fov>
+        <image><width>1280</width><height>896</height><format>R8G8B8</format></image>
+        <clip><near>0.1</near><far>200</far></clip></camera></sensor>
+    <sensor name="maske" type="segmentation"><always_on>true</always_on><update_rate>5</update_rate><topic>y4/maske</topic>
+      <camera><segmentation_type>panoptic</segmentation_type><horizontal_fov>1.431</horizontal_fov>
+        <image><width>1280</width><height>896</height></image>
+        <clip><near>0.1</near><far>200</far></clip></camera></sensor>
+  </link></model>"""
+# Y-4 kamerası sadece bu dünyada: renkli + panoptic segmentasyon, 1280 x 896, 82°, 5 Hz. Maske kanal 2 = sınıf + 1,
+# kanal 0-1 = nesne numarası (y4_kaydet --tani ile ölçüldü). Ana santiye.sdf'te yok: K-3/K-4 uçuşlarında boşuna
+# iki kamera daha render edilmesin (İdris). Yer y4_kaydet tarafından her sahnede değiştirilir.
+
+EKLENECEK = [KAMERA,  # S-5: Gazebo etiketi = sınıf + 1. Başlangıç yerleri y4_kaydet tarafından her karede değiştirilir.
     f"""<model name="y4_kamyon"><static>true</static><pose>60 0 2 0 0 1.5708</pose>{ETIKET.format(4)}
       <link name="govde"><visual name="v"><geometry><box><size>8 3 4</size></box></geometry>
         <material><ambient>0.9 0.7 0.1 1</ambient><diffuse>0.9 0.7 0.1 1</diffuse></material></visual></link></model>""",

@@ -235,7 +235,7 @@ Test: `python tests/test_y4_etiket.py` (maske → çokgen ve IoU, delik, ince le
 
 ## Neden ayrı dünya (`santiye_y4.sdf`)?
 
-Gazebo'nun `Label` eklentisi **derisiz oyuncuları** (kutu şeklindeki `<actor>`: kamyon, vinç kolu, bisiklet) etiketlemiyor; ne oyuncuya ne `<visual>`'a takınca. Bunlar görüntüde etiketsiz kalıyordu. Y-4 dünyasında bu üçü etiketli **sabit model**; kaydedici onları her karede taşır. İnsan derili oyuncu, etiketleniyor ve yürüyor. K-3/K-4 uçuşları `santiye.sdf` ile değişmeden çalışır. Bisiklet `<include>` ile Fuel modelinin tamamından gelir, deseni (`bike.png`) de yüklenir.
+Gazebo'nun `Label` eklentisi **derisiz oyuncuları** (kutu şeklindeki `<actor>`: kamyon, vinç kolu, bisiklet) etiketlemiyor; ne oyuncuya ne `<visual>`'a takınca. Bunlar görüntüde etiketsiz kalıyordu. Y-4 dünyasında bu üçü etiketli **sabit model**; kaydedici onları her karede taşır. İnsan derili oyuncu, etiketleniyor ve yürüyor. K-3/K-4 uçuşları `santiye.sdf` ile değişmeden çalışır. `y4_kamera` da yalnızca bu dünyada (`y4_dunya.py` ekler): uçuşlarda boşuna iki kamera daha render edilmesin. Bisiklet `<include>` ile Fuel modelinin tamamından gelir, deseni (`bike.png`) de yüklenir.
 
 ## Set (15 sahne × 30 = 450 görüntü, 1280 × 896, çokgen)
 

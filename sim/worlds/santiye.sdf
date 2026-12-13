@@ -249,32 +249,5 @@
         </sensor>
       </link>
     </model>
-    <model name="y4_kamera">                               <!-- Y-4: alçak, eğik kamera; etiketli görüntü için -->
-      <static>true</static>
-      <pose>12 -35 15 0 0.7854 1.5708</pose>               <!-- insanların yürüdüğü yere (12, -20) bakar: 15 m, 45° aşağı, kuzeye -->
-      <link name="govde">
-        <sensor name="renkli" type="camera">               <!-- normal görüntü -->
-          <always_on>true</always_on>
-          <update_rate>5</update_rate>                     <!-- veri için az kare yeter, simülasyonu yavaşlatmasın -->
-          <topic>y4/goruntu</topic>
-          <camera>
-            <horizontal_fov>1.431</horizontal_fov>         <!-- 82°, S-4 kamerasıyla aynı -->
-            <image><width>1280</width><height>896</height><format>R8G8B8</format></image>   <!-- 880x616 ile aynı oran -->
-            <clip><near>0.1</near><far>200</far></clip>
-          </camera>
-        </sensor>
-        <sensor name="maske" type="segmentation">          <!-- aynı yerden: her piksel hangi etiketli nesneye ait -->
-          <always_on>true</always_on>
-          <update_rate>5</update_rate>
-          <topic>y4/maske</topic>                          <!-- yayın: y4/maske/labels_map ve y4/maske/colored_map -->
-          <camera>
-            <segmentation_type>panoptic</segmentation_type>   <!-- sınıf (Label = S-5 sınıfı + 1) + nesne numarası -->
-            <horizontal_fov>1.431</horizontal_fov>
-            <image><width>1280</width><height>896</height></image>
-            <clip><near>0.1</near><far>200</far></clip>
-          </camera>
-        </sensor>
-      </link>
-    </model>
   </world>
 </sdf>
