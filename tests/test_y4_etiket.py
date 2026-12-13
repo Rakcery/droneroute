@@ -80,4 +80,51 @@ x, y, z, yon = Y.vinc_kolu(0.0)
 assert (x, y, z, yon) == (40.0, 5.0, 24.5, 0.0)                         # santiye.sdf'teki ilk durum
 assert math.isclose(math.dist((x, y), Y.VINC_MERKEZ), 10.0)
 print("rastgele yerlesim: alan icinde, engele ve birbirine degmiyor; vinc kolu kule cevresinde")
+
+# 8) Maske -> çokgen (segmentasyon, yolo11n-seg). 1280 x 896, piksel = Gazebo etiketi
+import numpy as np                            # sahte maske
+import cv2                                    # sahte maskeye şekil çizmek
+M = np.zeros((896, 1280), np.uint8)                                    # 0 = arka plan
+cv2.rectangle(M, (100, 100), (400, 300), 2, -1)                        # bina (etiket 2)
+cv2.rectangle(M, (200, 160), (260, 220), 3, -1)                        # binanın içinde avlu ağacı (etiket 3): bina delikli
+cv2.circle(M, (800, 500), 60, 3, -1)                                   # ağaç (etiket 3)
+M[600:640, 1000] = 4                                                   # 1 piksel genişliğinde araç (etiket 4): ince leke
+M[700:703, 300:302] = 5                                                # 2 x 3 piksel insan (etiket 5)
+M[50:80, 50:80] = 255                                                  # tanımsız değer: atılır
+S = Y.maske_satirlari(M)
+siniflar = sorted(int(s.split()[0]) for s in S)
+assert siniflar == [1, 2, 2, 3, 4], siniflar                           # bina, avlu ağacı, ağaç, araç, insan (255 yok)
+for s in S:
+    p = s.split()[1:]
+    assert len(p) % 2 == 0 and len(p) >= 6 and all(0 <= float(v) <= 1 for v in p)   # çokgen, 0-1
+iou = Y.maske_iou(M, S)
+assert iou[1] > 0.97 and iou[2] > 0.95, iou                            # bina (delikli) ve ağaç maskeye oturuyor
+cizim = np.zeros(M.shape, np.uint8)                                    # delik gerçekten boş mu?
+bina = next(s for s in S if s.startswith("1 "))
+cv2.fillPoly(cizim, [(np.array(bina.split()[1:], float).reshape(-1, 2) * [1280, 896]).round().astype(np.int32)], 1)
+assert cizim[190, 230] == 0 and cizim[120, 120] == 1                   # avlu boş, binanın kendisi dolu
+assert all(s.split()[0] in "01234" for s in S)                         # hiçbiri kutu değil, hepsi çokgen satırı
+print(f"maske -> cokgen: delikli bina, agac, 1 px arac, 2x3 px insan; IoU bina {iou[1]:.3f} agac {iou[2]:.3f}")
+
+# 9) Panoptic: aynı nesnenin kopuk parçaları TEK çokgen, farklı nesneler ayrı
+E = np.zeros((896, 1280), np.uint8)                                    # sınıf + 1
+O = np.zeros((896, 1280), np.int32)                                    # nesne numarası
+for merkez in ((300, 400), (400, 400)):                                # bisiklet: iki tekerlek (birbirine değmiyor)...
+    cv2.circle(E, merkez, 25, 4, 3)
+    cv2.circle(O, merkez, 25, 1, 3)
+cv2.line(E, (335, 370), (365, 370), 4, 3)                              # ...ve ikisine de değmeyen kadro: 3 kopuk parça
+cv2.line(O, (335, 370), (365, 370), 1, 3)
+cv2.rectangle(E, (700, 300), (800, 340), 4, -1)                        # kamyon: aynı sınıf, başka nesne
+cv2.rectangle(O, (700, 300), (800, 340), 2, -1)
+cv2.rectangle(E, (100, 100), (200, 160), 2, -1)                        # bina 1
+cv2.rectangle(O, (100, 100), (200, 160), 1, -1)
+cv2.rectangle(E, (900, 100), (1000, 160), 2, -1)                       # bina 2 (depo)
+cv2.rectangle(O, (900, 100), (1000, 160), 2, -1)
+assert len(Y._parcalar(((E == 4) & (O == 1)).astype(np.uint8) * 255)) > 1   # bisiklet gerçekten parçalı
+S = Y.maske_satirlari(E, O)
+assert sorted(int(s.split()[0]) for s in S) == [1, 1, 3, 3], S        # 2 bina, 2 araç (bisiklet tek parça)
+iou = Y.maske_iou(E, S)
+assert iou[3] > 0.9 and iou[1] > 0.99, iou                             # parçalar köprüyle birleşince de maskeye oturuyor
+assert len(Y.maske_satirlari(E)) > len(S)                              # semantic (nesnesiz) hâli parçalı kalırdı
+print(f"panoptic: parcali bisiklet tek cokgen, kamyon ayri, iki bina ayri; IoU arac {iou[3]:.3f}")
 print("TAMAM")

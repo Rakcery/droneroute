@@ -214,25 +214,28 @@ ln -s <PROJE_YOLU>/sim/worlds/santiye_y4.sdf ~/PX4-Autopilot/Tools/simulation/gz
 px4sim santiye_y4                                  # 1: Gazebo, Y-4 dünyası
 ```
 ```bash
-env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 25 40 --egim 30 45 60 --adet 30   # 2
+env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 25 40 --egim 30 45 60 --adet 30 --tohum 0   # 2
+env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --irtifa 15 25 40 --egim 90 --adet 30 --tohum 1
+env -u LD_LIBRARY_PATH python3 sim/scripts/y4_kaydet.py --bak 25 0 --onek bina --irtifa 15 25 40 --egim 90 --adet 30 --tohum 2
 ```
 
-Çıktı: `veri/gazebo/<sahne>/images/*.png`, `labels/*.txt` (YOLO kutu), `meta.json`; `kontrol/` kutular çizilmiş kopyalar (göz kontrolü, teslim edilmez). `veri/*/` depoya girmez. `--tohum` aynıysa aynı veri üretilir; `--bak x y --onek ad` başka bir yere bakar.
+Çıktı: `veri/gazebo/<sahne>/images/*.png`, `labels/*.txt` (YOLO **çokgen**, segmentasyon), `maske/*.png` (panoptic: `<ad>.png` piksel = sınıf + 1, `<ad>_nesne.png` nesne numarası), `meta.json`; `kontrol/` çokgenler boyanmış kopyalar (göz kontrolü, teslim edilmez). `veri/*/` depoya girmez. `--tohum` aynıysa aynı veri üretilir; `--bak x y --onek ad` başka bir yere bakar.
 
-Test: `python tests/test_y4_etiket.py` (etiket çevirisi, kamera yeri, meta.json, rastgele yerleşim).
+Test: `python tests/test_y4_etiket.py` (maske → çokgen ve IoU, delik, ince leke, kamera yeri, meta.json, rastgele yerleşim).
 
 ## Nasıl çalışıyor
 
 - Her nesnede Gazebo `Label` eklentisi: etiket = S-5 sınıfı + 1 (vinç 1, bina 2, ağaç 3, araç 4, insan 5). Depo `bina`, bisiklet ve kamyon `arac`.
-- `y4_kamera`: aynı yerde renkli kamera + kutu kamerası (`boundingbox_camera`, 2D), 880 × 616, 82°, 5 Hz. Her (irtifa, eğim) için bakış noktasının güneyine taşınır (`set_pose`).
-- Her kareden önce kamyon ve bisiklet görüş alanında rastgele yerlere (binalara, birbirine ve insanın yürüdüğü şeride değmeden), vinç kolu rastgele açıya konur; 2 kare beklenir; görüntü ve kutular aynı zaman damgasından eşleştirilir.
-- Kutu kamerası yalnızca **görünen** nesneyi kutular: aracın arkasında kalan insan etiketlenmez (doğru). Küçük nesneler de etiketlenir (1 piksel ve üstü): görünen ama etiketsiz nesne modele "arka plan" öğretir. Küçükleri ayıklamak eğitimin işi.
+- `y4_kamera`: aynı yerde renkli kamera + segmentasyon kamerası (`segmentation`, **panoptic**: kanal 2 = sınıf + 1, kanal 0-1 = nesne numarası, arka plan 0), 1280 × 896, 82°, 5 Hz. Her (irtifa, eğim) için bakış noktasının güneyine taşınır (`set_pose`).
+- Her kareden önce kamyon ve bisiklet görüş alanında rastgele yerlere (binalara, birbirine ve insanın yürüdüğü şeride değmeden), vinç kolu rastgele açıya konur; 2 kare beklenir; görüntü ve maske aynı zaman damgasından eşleştirilir.
+- **Etiketler çokgen, kutu değil:** model segmentasyon (yolo11n-seg) ve UAVid etiketleri çokgen. Kutu ile çokgen aynı sette olursa Ultralytics uyarı basıp bütün maskeleri atar (Yağmur'un bulgusu). Maske → çokgen çevirisi `tools/maske_cevir.py`'nin yöntemi (kontur, sadeleştirme, delik köprüsü); fark: küçük leke eşiği yok, çokgen olamayacak kadar ince leke çevreleyen dikdörtgen olur. **Bir nesne = bir çokgen:** semantic maskede bisiklet (ince jant, kadro) 10-27 kopuk parçaya bölünüyor, her parça ayrı "araç" sanılıyordu; panoptic nesne numarasıyla aynı nesnenin parçaları köprüyle tek çokgende birleşir. Kaydedici sahne sonunda çeviri IoU'sunu basar (ilk deneme: 0,986-1,000).
+- Maske yalnızca **görünen** pikselleri etiketler: aracın arkasında kalan insan etiketlenmez (doğru). Küçük nesneler de etiketlenir (1 piksel ve üstü): görünen ama etiketsiz nesne modele "arka plan" öğretir. Küçükleri ayıklamak eğitimin işi.
 
 ## Neden ayrı dünya (`santiye_y4.sdf`)?
 
 Gazebo'nun `Label` eklentisi **derisiz oyuncuları** (kutu şeklindeki `<actor>`: kamyon, vinç kolu, bisiklet) etiketlemiyor; ne oyuncuya ne `<visual>`'a takınca. Bunlar görüntüde etiketsiz kalıyordu. Y-4 dünyasında bu üçü etiketli **sabit model**; kaydedici onları her karede taşır. İnsan derili oyuncu, etiketleniyor ve yürüyor. K-3/K-4 uçuşları `santiye.sdf` ile değişmeden çalışır. Bisiklet `<include>` ile Fuel modelinin tamamından gelir, deseni (`bike.png`) de yüklenir.
 
-## İlk set (15 sahne × 30 = 450 görüntü)
+## Set (15 sahne × 30 = 450 görüntü, 1280 × 896, çokgen)
 
 | Bakış noktası | Önek | Eğim | Tohum |
 |---|---|---|---|
@@ -240,7 +243,7 @@ Gazebo'nun `Label` eklentisi **derisiz oyuncuları** (kutu şeklindeki `<actor>`
 | İnsanın yürüdüğü yer (12, −20) | `santiye` | 90° tepeden | 1 |
 | Binaların ortası (25, 0) | `bina` | 90° tepeden | 2 |
 
-Etiket: bina 630, araç 828, vinç 475, ağaç 420, insan 387, kuş 0. Tepeden sahneler `veri/README.md`'deki "tepeden bina/ağaç örneği yok" açığı için. İnsan boyu (piksel, ortanca): 15 m'de 27-49, 25 m'de 15-28, 40 m'de 9-17; araç en küçük 2 piksel. Aracın arkasında kalan insan etiketlenmez. `python tools/veri_kontrol.py veri/`: biçim hatası yok; Gazebo sahneleri `bolme.json`'a Yağmur ekler.
+Çokgen: bina 630, araç 829, vinç 479, ağaç 420, insan 389, kuş 0. Her görüntüde çokgen sayısı = maskedeki nesne sayısı (450/450); araç görüntü başına en fazla 2. Çeviri IoU'su (ortalama / en düşük): bina 0,997 / 0,992, ağaç 0,995 / 0,983, vinç 0,991 / 0,971, araç 0,986 / 0,847 (ince bisiklet), insan 0,997 / 0,250 (3 piksellik insan: dikdörtgen, güvenli tarafta geniş). Tepeden sahneler `veri/README.md`'deki "tepeden bina/ağaç örneği yok" açığı için. Aynı tohumla kamyon, bisiklet ve vinç kolu yerleşimi birebir aynı; insanın yürüme anı simülasyon saatine bağlı, kareden kareye biraz farklı olabilir. `python tools/veri_kontrol.py veri/`: biçim hatası yok.
 
 ## Kısıtlar
 

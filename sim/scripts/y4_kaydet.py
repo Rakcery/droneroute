@@ -3,10 +3,12 @@ Y-4 (Kerem -> Yağmur, S-5): Gazebo şantiyesinden otomatik etiketli görüntü 
 
 Dünya: santiye_y4 (python sim/scripts/y4_dunya.py ile santiye.sdf'ten üretilir; kamyon, vinç kolu, bisiklet etiketli
 sabit model). Her (irtifa, eğim) için y4_kamera bakış noktasının güneyine konur. Her kareden önce kamyon, bisiklet ve
-vinç kolu rastgele yerlere taşınır (binalara değmeden), birkaç kare beklenir, sonra renkli görüntü ile kutu kamerasının
-kutuları aynı zaman damgasından eşleştirilip S-5 biçiminde yazılır:
+vinç kolu rastgele yerlere taşınır (binalara değmeden), birkaç kare beklenir, sonra renkli görüntü ile segmentasyon
+maskesi aynı zaman damgasından eşleştirilip S-5 biçiminde (ÇOKGEN, yolo11n-seg için) yazılır:
   veri/gazebo/<sahne>/images/<sahne>_00000.png + labels/<sahne>_00000.txt + meta.json
-  veri/gazebo/<sahne>/kontrol/  kutular YOLO satırından geri çizilmiş kopyalar (göz kontrolü; Yağmur'a gitmez)
+  veri/gazebo/<sahne>/maske/    Gazebo panoptic maskesi: <ad>.png piksel = sınıf + 1, <ad>_nesne.png nesne numarası
+                                (16 bit). Bir nesne = bir çokgen: bisikletin kopuk parçaları köprüyle birleştirilir.
+  veri/gazebo/<sahne>/kontrol/  çokgenler geri çizilmiş kopyalar (göz kontrolü; Yağmur'a gitmez)
 veri/*/ .gitignore'da: görüntüler depoya girmez (S-5).
 
 Çalıştır (Gazebo "px4sim santiye_y4" ile açıkken, ROS kütüphaneleri olmadan):
@@ -24,7 +26,6 @@ import time                                   # bekleme
 
 import cv2                                    # PNG yazmak, kontrol kutuları çizmek
 import numpy as np                            # görüntü baytları -> dizi
-from gz.msgs10.annotated_axis_aligned_2d_box_v_pb2 import AnnotatedAxisAligned2DBox_V
 from gz.msgs10.boolean_pb2 import Boolean
 from gz.msgs10.image_pb2 import Image
 from gz.msgs10.pose_pb2 import Pose
@@ -35,7 +36,7 @@ sys.path.insert(0, os.path.join(BURASI, ".."))                       # sim/y4_et
 import y4_etiket as Y                         # ROS'suz hesaplar (testli)
 
 KAMERA = "y4_kamera"                          # taşınacak kamera modeli
-T_GORUNTU, T_KUTU = "/y4/goruntu", "/y4/kutu" # santiye.sdf'teki topic'ler
+T_GORUNTU, T_MASKE = "/y4/goruntu", "/y4/maske/labels_map"   # santiye.sdf'teki topic'ler (maske: semantic)
 ATLA = 2                                      # nesneler taşındıktan sonra atılacak eşleşme (eski yerden kalan kareler)
 DENEME, BEKLE_MS = 3, 10000                   # Gazebo'ya taşıma isteği: deneme sayısı, cevap bekleme (ms)
 KARE_BEKLE_S = 30.0                           # bir kare en fazla bu kadar beklenir (s)
@@ -58,12 +59,15 @@ class Kaydedici:
         self.kontrol = kontrol                            # kontrol resmi çizilsin mi
         self.kilit = threading.Lock()
         self.klasor, self.kayit = None, 0
-        self.goruntu, self.kutu = {}, {}                  # damga -> mesaj (eşi gelene kadar bekler)
+        self.goruntu, self.maske = {}, {}                 # damga -> mesaj (eşi gelene kadar bekler)
         self.istendi, self.atla = False, 0
+        self.degerler = set()                             # maskede görülen piksel değerleri (tanı için)
+        self.en_kotu_iou = {}                             # sınıf -> sahnedeki en düşük çeviri IoU'su
 
     def sahne(self, klasor):
         with self.kilit:
             self.klasor, self.kayit, self.istendi = klasor, 0, False
+            self.degerler, self.en_kotu_iou = set(), {}
 
     def iste(self):
         """Nesneler taşındı: ATLA eşleşme sonra bir kare kaydet."""
@@ -75,14 +79,14 @@ class Kaydedici:
             self.goruntu[damga(msg.header)] = msg
             self.eslestir()
 
-    def on_kutu(self, msg):
+    def on_maske(self, msg):
         with self.kilit:
-            self.kutu[damga(msg.header)] = msg
+            self.maske[damga(msg.header)] = msg
             self.eslestir()
 
     def eslestir(self):
-        for d in sorted(set(self.goruntu) & set(self.kutu)):          # ikisi de gelen kareler
-            g, k = self.goruntu.pop(d), self.kutu.pop(d)
+        for d in sorted(set(self.goruntu) & set(self.maske)):         # ikisi de gelen kareler
+            g, k = self.goruntu.pop(d), self.maske.pop(d)
             if not self.istendi:
                 continue
             if self.atla > 0:                                          # taşımadan önceki kare olabilir
@@ -90,7 +94,7 @@ class Kaydedici:
                 continue
             self.kaydet(g, k)
             self.istendi = False
-        for sozluk in (self.goruntu, self.kutu):                      # eşi hiç gelmeyenler birikmesin
+        for sozluk in (self.goruntu, self.maske):                     # eşi hiç gelmeyenler birikmesin
             for d in sorted(sozluk)[:-10]:
                 del sozluk[d]
 
@@ -98,23 +102,30 @@ class Kaydedici:
         gen, yuk = g.width, g.height
         rgb = np.frombuffer(g.data, np.uint8).reshape(yuk, gen, 3)     # R8G8B8
         bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)                     # OpenCV BGR yazar
-        satirlar = []
-        for a in k.annotated_box:                                      # 0 olan alanlar mesajda yok: varsayılan 0
-            b = a.box
-            s = Y.yolo_satiri(a.label, b.min_corner.x, b.min_corner.y, b.max_corner.x, b.max_corner.y, gen, yuk)
-            if s:
-                satirlar.append(s)
+        p = np.frombuffer(k.data, np.uint8).reshape(k.height, k.width, 3)   # panoptic (--tani ile ölçüldü)
+        etiket = p[:, :, 2].copy()                                     # kanal 2: sınıf + 1 (0 = arka plan)
+        ornek = p[:, :, 0].astype(np.int32) + 256 * p[:, :, 1]         # kanal 0 + 1: nesne numarası (16 bit)
+        self.degerler |= set(np.unique(etiket).tolist())
+        satirlar = Y.maske_satirlari(etiket, ornek)                    # bir nesne = bir çokgen (parçalar köprülü)
+        for sinif, iou in Y.maske_iou(etiket, satirlar).items():       # çeviri ne kadar sadık
+            self.en_kotu_iou[sinif] = min(iou, self.en_kotu_iou.get(sinif, 1.0))
         ad = f"{os.path.basename(self.klasor)}_{self.kayit:05d}"
         cv2.imwrite(os.path.join(self.klasor, "images", ad + ".png"), bgr)
+        cv2.imwrite(os.path.join(self.klasor, "maske", ad + ".png"), etiket)   # tek kanal, piksel = sınıf + 1
+        cv2.imwrite(os.path.join(self.klasor, "maske", ad + "_nesne.png"), ornek.astype(np.uint16))   # nesne numarası
         with open(os.path.join(self.klasor, "labels", ad + ".txt"), "w") as f:   # boş dosya = arka plan örneği
             f.write("".join(s + "\n" for s in satirlar))
         if self.kontrol:
-            for s in satirlar:                                         # YOLO satırından geri çiz: çeviri de denetlenir
-                c, xc, yc, w, h = s.split()
-                c, xc, yc, w, h = int(c), float(xc) * gen, float(yc) * yuk, float(w) * gen, float(h) * yuk
-                p0, p1 = (int(xc - w / 2), int(yc - h / 2)), (int(xc + w / 2), int(yc + h / 2))
-                cv2.rectangle(bgr, p0, p1, RENK[c], 2)
-                cv2.putText(bgr, Y.SINIFLAR[c], (p0[0], max(12, p0[1] - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, RENK[c], 1)
+            boya = bgr.copy()
+            for s in satirlar:                                         # çokgeni satırdan geri çiz: çeviri de denetlenir
+                p = s.split()
+                c = int(p[0])
+                pts = (np.array(p[1:], float).reshape(-1, 2) * [gen, yuk]).round().astype(np.int32)
+                cv2.fillPoly(boya, [pts], RENK[c])                     # yarı saydam dolgu
+                cv2.polylines(bgr, [pts], True, RENK[c], 1)
+                x0, y0 = pts.min(axis=0)
+                cv2.putText(bgr, Y.SINIFLAR[c], (int(x0), max(12, int(y0) - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, RENK[c], 1)
+            bgr = cv2.addWeighted(boya, 0.35, bgr, 0.65, 0)
             cv2.imwrite(os.path.join(self.klasor, "kontrol", ad + ".png"), bgr)
         self.kayit += 1
 
@@ -161,19 +172,40 @@ def main():
     ap.add_argument("--tohum", type=int, default=0, help="rastgele yerleşim tohumu (aynı tohum = aynı veri)")
     ap.add_argument("--cikis", default=CIKIS, help="veri/gazebo klasörü")
     ap.add_argument("--kontrolsuz", action="store_true", help="kutular çizilmiş kontrol resimlerini yazma")
+    ap.add_argument("--tani", action="store_true", help="tek maske karesinin kanallarını yaz ve dur (biçimi öğrenmek için)")
     a = ap.parse_args()
 
     node = Node()
+    if a.tani:                                                         # maske biçimi: hangi kanal ne?
+        gelen = []
+        node.subscribe(Image, T_MASKE, lambda m: gelen.append(m) if not gelen else None)
+        bas = time.time()
+        while not gelen and time.time() - bas < 20:
+            time.sleep(0.1)
+        if not gelen:
+            print("HATA: maske gelmedi")
+            return 1
+        m = gelen[0]
+        kanal = len(m.data) // (m.width * m.height)
+        d = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, kanal)
+        print(f"maske {m.width}x{m.height}, {kanal} kanal, pixel_format_type={m.pixel_format_type}")
+        for c in range(kanal):
+            print(f"  kanal {c}: degerler {np.unique(d[:, :, c]).tolist()[:30]}")
+        ucluler, adet = np.unique(d.reshape(-1, kanal), axis=0, return_counts=True)
+        print("  piksel (k0, k1, k2) -> piksel sayisi:")
+        for u, n in sorted(zip(ucluler.tolist(), adet.tolist()), key=lambda x: -x[1])[:20]:
+            print(f"    {tuple(u)}: {n}")
+        return 0
     rng = random.Random(a.tohum)
     k = Kaydedici(not a.kontrolsuz)
     assert node.subscribe(Image, T_GORUNTU, k.on_goruntu), T_GORUNTU
-    assert node.subscribe(AnnotatedAxisAligned2DBox_V, T_KUTU, k.on_kutu), T_KUTU
+    assert node.subscribe(Image, T_MASKE, k.on_maske), T_MASKE
 
     for irtifa in a.irtifa:
         for egim in a.egim:
             sahne = Y.sahne_adi(irtifa, egim, a.onek)
             klasor = os.path.abspath(os.path.join(a.cikis, sahne))
-            for alt in ("images", "labels", "kontrol"):
+            for alt in ("images", "labels", "maske", "kontrol"):
                 os.makedirs(os.path.join(klasor, alt), exist_ok=True)
             with open(os.path.join(klasor, "meta.json"), "w", encoding="utf-8") as f:
                 json.dump(Y.meta(irtifa, egim), f, ensure_ascii=False, indent=1)
@@ -193,7 +225,9 @@ def main():
                     time.sleep(0.05)
                 if k.kayit <= i:
                     print(f"  {sahne}: kare {i} gelmedi (kamera yayin yapiyor mu?)")
+            iou = " ".join(f"{Y.SINIFLAR[s]}={v:.3f}" for s, v in sorted(k.en_kotu_iou.items()))
             print(f"{sahne}: {k.kayit}/{a.adet} goruntu -> {klasor}")
+            print(f"  maske degerleri: {sorted(k.degerler)} | en dusuk cevirme IoU: {iou}")
     return 0
 
 

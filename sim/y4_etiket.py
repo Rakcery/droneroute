@@ -1,10 +1,20 @@
 """
-Y-4 (Kerem -> Yağmur, S-5): Gazebo kutularını YOLO etiketine çeviren hesaplar. ROS'suz, Gazebo'suz, saf Python.
+Y-4 (Kerem -> Yağmur, S-5): Gazebo maskesini / kutusunu YOLO etiketine çeviren hesaplar. ROS'suz, Gazebo'suz.
 
 Kullanan: sim/scripts/y4_kaydet.py. Test: python tests/test_y4_etiket.py
 S-5: sınıf 0 vinc, 1 bina, 2 agac, 3 arac, 4 insan, 5 kus. Gazebo etiketi = sınıf + 1 (0 = arka plan).
+Segmentasyon modeli (yolo11n-seg) için etiketler ÇOKGEN olmalı: kutu ile çokgen aynı sette olursa Ultralytics bütün
+maskeleri atar. Çokgen çevirisi tools/maske_cevir.py ile aynı yöntem (kontur, sadeleştirme, delik köprüsü).
 """
 import math                                   # tan, sin, cos
+import os                                     # depo kökü
+import sys                                    # içe aktarma yolu
+
+import cv2                                    # kontur bulma, sadeleştirme (OpenCV ilkeleri, proje kuralına uygun)
+import numpy as np                            # maske dizisi
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # depo kökü: tools/
+from tools.maske_cevir import EPS_MAX_PX, SADELESTIR, geri_ciz_iou, koprule   # Yağmur'un çevirisiyle aynı ayarlar
 
 SINIFLAR = ["vinc", "bina", "agac", "arac", "insan", "kus"]   # S-5 sırası (drone_yolo.CLASSES ile aynı)
 MIN_PX = 1                                    # sadece sıfır boyutlu kutu atılır. Küçük nesne de etiketlenir: görünen ama
@@ -42,6 +52,74 @@ def yolo_satiri(etiket, x0, y0, x1, y1, gen, yuk):
     xc, yc = (x0 + x1) / 2 / gen, (y0 + y1) / 2 / yuk    # merkez, 0-1
     w, h = (x1 - x0) / gen, (y1 - y0) / yuk              # boyut, 0-1
     return f"{sinif} {xc:.6f} {yc:.6f} {w:.6f} {h:.6f}"
+
+
+def _sadelestir(k):
+    """Konturu çokgene sadeleştir: maske_cevir ile aynı ayar (çevrenin %0.2'si, en fazla 3 piksel)."""
+    eps = min(SADELESTIR * cv2.arcLength(k, True), EPS_MAX_PX)
+    return cv2.approxPolyDP(k, eps, True).reshape(-1, 2)
+
+
+def _parcalar(m):
+    """Bir maskenin kopuk parçaları: her biri (dış çizgi + köprülenmiş delikler) çokgeni ve alanı."""
+    konturlar, hiy = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)   # dış çizgiler + delikler
+    if hiy is None:
+        return []
+    hiy, out = hiy[0], []
+    for i, k in enumerate(konturlar):
+        if hiy[i][3] != -1:                                         # delik: ebeveyniyle birlikte işlenir
+            continue
+        dis = _sadelestir(k)
+        if len(dis) < 3 or cv2.contourArea(dis.astype(np.int32)) < 1:   # ince leke: çokgen olmaz
+            x, y, w, h = cv2.boundingRect(k)
+            dis = np.array([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], float)   # çevreleyen dikdörtgen
+        delikler, c = [], hiy[i][2]                                 # ilk delik, sonra kardeşleri
+        while c != -1:
+            d = _sadelestir(konturlar[c])
+            if len(d) >= 3 and cv2.contourArea(konturlar[c]) >= 1:
+                delikler.append(d)
+            c = hiy[c][0]
+        poli = koprule(dis, delikler) if delikler else dis.astype(float)   # deliği köprüyle bağla (maske_cevir)
+        out.append((poli, cv2.contourArea(k)))
+    return out
+
+
+def maske_satirlari(etiket, ornek=None):
+    """
+    Gazebo maskesi -> YOLO segmentasyon satırları "sinif x1 y1 x2 y2 ...". etiket: H x W, piksel = sınıf + 1.
+    ornek (panoptic): H x W nesne numarası. Verilirse her (sınıf, nesne) TEK çokgen olur: bisiklet gibi ince
+    nesnenin kopuk parçaları (tekerlek, kadro) köprüyle birleştirilir; yoksa her parça ayrı "nesne" sanılırdı.
+    ornek yoksa (semantic) her kopuk parça ayrı çokgendir.
+    maske_cevir'den fark: küçük leke eşiği yok (Gazebo'da gürültü yok, görünen her nesne etiketlenir).
+    """
+    H, W = etiket.shape[:2]
+    if ornek is None:
+        ornek = np.zeros_like(etiket, np.int32)
+    satirlar = []
+    for no in range(1, len(SINIFLAR) + 1):                         # Gazebo etiketi 1..6 = sınıf 0..5
+        sinifta = etiket == no
+        if not sinifta.any():
+            continue
+        for nesne in np.unique(ornek[sinifta]):                     # bu sınıftaki her nesne
+            m = (sinifta & (ornek == nesne)).astype(np.uint8) * 255
+            parcalar = sorted(_parcalar(m), key=lambda p: -p[1])    # büyükten küçüğe
+            if not parcalar:
+                continue
+            if nesne == 0 and ornek.max() == 0:                     # semantic: her parça ayrı
+                gruplar = [[p] for p in parcalar]
+            else:                                                   # panoptic: bir nesne = bir çokgen
+                gruplar = [parcalar]
+            for grup in gruplar:
+                poli = koprule(grup[0][0], [p[0] for p in grup[1:]]) if len(grup) > 1 else grup[0][0]
+                noktalar = np.clip(np.asarray(poli, float) / [W, H], 0, 1)   # piksel -> 0-1
+                satirlar.append(f"{no - 1} " + " ".join(f"{x:.5f} {y:.5f}" for x, y in noktalar))
+    return satirlar
+
+
+def maske_iou(etiket, satirlar):
+    """Çeviriyi ölç: çokgenleri geri çiz, maskeyle karşılaştır. Sınıf başına IoU (maske_cevir.geri_ciz_iou)."""
+    renk_sinif = {(no, no, no): no - 1 for no in range(1, len(SINIFLAR) + 1)}   # tek kanal -> "renk"
+    return geri_ciz_iou(np.dstack([etiket] * 3), satirlar, renk_sinif)
 
 
 def meta(irtifa_m, egim_derece):
