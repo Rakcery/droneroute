@@ -19,7 +19,22 @@
   "uavid/seq32",
   "uavid/seq33",
   "uavid/seq34",
-  "uavid/seq35"
+  "uavid/seq35",
+  "gazebo/santiye_15m_30d",
+  "gazebo/santiye_15m_45d",
+  "gazebo/santiye_15m_60d",
+  "gazebo/santiye_15m_90d",
+  "gazebo/santiye_25m_30d",
+  "gazebo/santiye_25m_45d",
+  "gazebo/santiye_25m_60d",
+  "gazebo/santiye_25m_90d",
+  "gazebo/santiye_40m_30d",
+  "gazebo/santiye_40m_45d",
+  "gazebo/santiye_40m_60d",
+  "gazebo/santiye_40m_90d",
+  "gazebo/bina_15m_90d",
+  "gazebo/bina_25m_90d",
+  "gazebo/bina_40m_90d"
  ],
  "dogrulama": [
   "uavid/seq16",
