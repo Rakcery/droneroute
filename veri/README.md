@@ -24,7 +24,7 @@ Biçim: Arayüz Sözleşmesi **S-5** (`docs/SOZLESME.md`). Kontrol: `python tool
 | **Semantic Drone Dataset** (TU Graz) | 400 eğitim görüntüsü, 20 sınıflı segmentasyon | Tepeden (nadir), 5-30 m | bina (roof), agac, arac, insan | Sadece ticari olmayan kullanım (araştırma, eğitim); atıf zorunlu; indirmek için form. **Dağıtım kısıtlı: sadece ekip içi, dışarıya paylaşılmaz** | Kullanılamıyor: dosya sunucusu ve iletişim adresi kapalı (Kasım 2026); açılırsa eklenir |
 | **VisDrone2019-DET** | 8 629 görüntü, 10 sınıflı kutu | Çeşitli, tepeden/eğik | arac, insan | Resmi depoda açık lisans yok, araştırma amaçlı yayımlanmış; dağıtımlarda CC BY-NC-SA 3.0 olarak geçiyor | **Eğitime girmez:** bina/ağaç resimde var ama etiketsiz, modele "arka plan" diye öğretir. Sadece araç/insan ölçümü için (`--visdrone`) |
 | **Kampüs çekimleri** | Kendi videolarımız | Eğik | hepsi | Bizim (`ic-kullanim`); yüz/plaka varsa bulanıklaştır | Y-5'te |
-| **Gazebo** (Kerem, Y-4, PR #39) | Otomatik etiketli sim görüntüsü, 15 sahne × 30 = 450 (880×616) | Eğik 30/45/60° ve tepeden 90°, 15/25/40 m | vinc, bina, agac, arac, insan (kus yok) | Sahne bizim. İnsan modeli (Gazebo Fuel `Mingfei/actor`) ve bisiklet modeli (Gazebo Fuel `athackst/bicycle`) **CC BY 4.0, atıf zorunlu** | **Hepsi eğitimde.** İlk set kutu etiketli; eğitime girmeden önce maskeli (çokgen) olarak yeniden üretilecek (aşağıda Açık konular) |
+| **Gazebo** (Kerem, Y-4, PR #39) | Otomatik etiketli sim görüntüsü, 15 sahne × 30 = 450 (1280×896), **çokgen** (panoptic maske → çokgen) | Eğik 30/45/60° ve tepeden 90°, 15/25/40 m | vinc, bina, agac, arac, insan (kus yok) | Sahne bizim. İnsan modeli (Gazebo Fuel `Mingfei/actor`) ve bisiklet modeli (Gazebo Fuel `athackst/bicycle`) **CC BY 4.0, atıf zorunlu** | **Hepsi eğitimde.** Çokgen: bina 630, araç 829, vinç 479, ağaç 420, insan 389 (ayrıntı `sim/README.md`, Y-4) |
 
 UAVid atfı: Lyu, Vosselman, Xia, Yilmaz, Yang, *UAVid: A Semantic Segmentation Dataset for UAV Imagery*, ISPRS Journal of Photogrammetry and Remote Sensing, 2020. UAVid 42 dizi içeriyor (seq1-seq42; train, val ve etiketsiz test).
 
@@ -131,7 +131,18 @@ Kontrol ettikleri: her görüntünün etiketi var mı (ve tersi), satır biçimi
 
 ## Açık konular
 
-- **Gazebo, ikinci üretim:** ilk set (PR #39) kutu etiketli. Aynı tohumlarla (0/1/2) segmentasyon kamerasıyla maskeli yeniden üretilecek (Kerem); maske `maske_cevir`'deki gibi çokgene çevrilir. Sonra çeşitlilik: başka insan modelleri, zemin dokusu. Kuş ve direk yeni karar ister.
-- Gazebo karışım oranı: maskeli set gelince `kendi_y2` ile aynı testte karşılaştırılıp belirlenecek. 40 m / 30° sahneleri (insan ~9-17 piksel) eğitimde kalır: küçük insan en zayıf yerimiz (Y-3).
+- **Gazebo çeşitliliği (ikinci tur):** set çokgen ve 1280×896 olarak yeniden üretildi (PR #39: panoptic segmentasyon kamerası, aynı tohumlar 0/1/2, bir nesne = bir çokgen, çeviri IoU'su `sim/README.md`'de). Kalan: başka insan modelleri, zemin dokusu (dünyada 2 bina, 1 ağaç, 1 vinç, tek insan modeli, düz gri zemin). Kuş ve direk yeni karar ister.
+- **Gazebo karışım oranı (Y-4):** üç karışım aynı 30 gerçek test resminde ölçüldü (`sonuclar/y-4_karisim.csv`). Alan bazında kesinlik / duyarlılık:
+
+  | Eğitim seti | Model | bina | ağaç | araç | insan |
+  |---|---|---|---|---|---|
+  | 200 UAVid | `kendi_y2` | 0.87 / 0.91 | 0.80 / 0.75 | 0.62 / 0.76 | 0.40 / 0.11 |
+  | 200 UAVid + 450 Gazebo | `kendi_y4_gazebo` | 0.91 / 0.88 | 0.80 / 0.75 | 0.67 / 0.73 | 0.32 / 0.08 |
+  | 450 Gazebo | `kendi_y4_sadece_gazebo` | 0.00 / 0.00 | 0.07 / 0.00 | 0.02 / 0.01 | 0.01 / 0.02 |
+
+  - **Bina:** Gazebo eklenince yanlış alarm azaldı (kesinlik +0.04), biraz daha fazla bina kaçtı (duyarlılık -0.03). **Ağaç:** değişmedi. **İnsan:** düştü.
+  - **Sadece Gazebo gerçek görüntüde çalışmıyor.** Doğrulama en iyi 1. turda kaldı, eğitim 16. turda erken durdu. Olası sebep görünüm farkı: simde bina düz renkli kutu, ağaç yeşil silindir, zemin düz gri. Gazebo gerçek verinin yerine geçmez, ancak yanına eklenir.
+  - Sınırlar: her karışım tek koşu, küçük farklar şans olabilir; Gazebo'lu eğitimler `BATCH = 4` (8, T4'ün belleğine sığmadı). Vinç gerçek test setinde yok, ölçülemedi.
+  - 40 m / 30° sahneleri (insan ~9-17 piksel) eğitimde kalır: küçük insan en zayıf yerimiz (Y-3).
 - **Tepeden (nadir) görüntü yok.** UAVid'in hepsi eğik açı; tepeden bina/ağaç örneği Semantic Drone'dan gelecekti. Bu açık Gazebo görüntüleri (Y-4) ve kendi çekimlerimizle (Y-5) kapatılacak (Lider, 23 Kasım). Gazebo'da 6 tepeden sahne var (santiye ve bina, 90°); gerçek tepeden görüntü hâlâ yok (Y-5).
 - **Direk / sokak lambası / tabela sınıfı yok.** Önizlemelerde fark edildi: UAVid bunları "clutter" sayıyor, bizim 6 sınıfımızda da karşılığı yok. Alçak uçuşta (5-10 m) gerçek çarpma riski. Öneri: S-5'e `6 direk` sınıfı (S-7 süreciyle, herkesin onayı). Veri UAVid'den çıkmaz; Gazebo (Y-4) ve kampüs çekimlerinden (Y-5) gelmeli.
